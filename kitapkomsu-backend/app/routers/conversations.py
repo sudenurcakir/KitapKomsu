@@ -1,0 +1,571 @@
+import json
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.db.database import get_connection
+from app.models.schemas import ConversationCreate, ConversationOut, MessageCreate, MessageOut,DeliveryDateCreate, LocationCreate, RatingCreate, ConversationHistoryOut
+from app.middleware.auth import get_current_user
+
+TURKISH_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+
+
+def turkish_date(ms: int) -> str:
+    dt = datetime.fromtimestamp(ms / 1000)
+    return f"{dt.day} {TURKISH_MONTHS[dt.month - 1]}"
+def compute_initials(name: str) -> str:
+    return "".join(w[0] for w in name.split() if w)[:2].upper() if name else "?"
+
+
+def add_notification(cursor, user_id, actor_name, message, notif_type, conversation_id=None, book_id=None):
+    cursor.execute(
+        """
+        INSERT INTO notifications (user_id, actor_name, initials, message, type, related_conversation_id, related_book_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, actor_name, compute_initials(actor_name), message, notif_type, conversation_id, book_id),
+    )
+
+
+def notify_conversation_participants(cursor, conversation_id, owner_id, owner_name, requester_id, requester_name, owner_message, requester_message, notif_type, book_id=None):
+    add_notification(cursor, owner_id, requester_name, owner_message, notif_type, conversation_id, book_id)
+    add_notification(cursor, requester_id, owner_name, requester_message, notif_type, conversation_id, book_id)
+
+
+def get_participant_names(cursor, conv):
+    owner = cursor.execute("SELECT name FROM users WHERE id = ?", (conv["owner_id"],)).fetchone()
+    requester = cursor.execute("SELECT name FROM users WHERE id = ?", (conv["requester_id"],)).fetchone()
+    book_title = None
+    if conv["book_id"]:
+        book = cursor.execute("SELECT title FROM books WHERE id = ?", (conv["book_id"],)).fetchone()
+        book_title = book["title"] if book else None
+    return (owner["name"] if owner else "Kullanıcı"), (requester["name"] if requester else "Kullanıcı"), book_title
+
+router = APIRouter(prefix="/api/conversations", tags=["conversations"])
+
+
+def row_to_conversation(row) -> dict:
+    return {
+        "id": row["id"],
+        "book_id": row["book_id"],
+        "book_title": row["book_title"],
+        "owner_id": row["owner_id"],
+        "owner_name": row["owner_name"],
+        "requester_id": row["requester_id"],
+        "requester_name": row["requester_name"],
+        "status": row["status"],
+        "last_message": row["last_message"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def row_to_message(row) -> dict:
+    extra = json.loads(row["extra_data"]) if row["extra_data"] else None
+    return {
+        "id": row["id"],
+        "conversation_id": row["conversation_id"],
+        "sender_id": row["sender_id"],
+        "type": row["type"],
+        "text": row["text"],
+        "extra_data": extra,
+        "created_at": row["created_at"],
+    }
+
+
+CONVERSATION_LIST_QUERY = """
+    SELECT
+        c.*,
+        b.title AS book_title,
+        owner.name AS owner_name,
+        requester.name AS requester_name,
+        (SELECT text FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message
+    FROM conversations c
+    LEFT JOIN books b ON c.book_id = b.id
+    JOIN users owner ON c.owner_id = owner.id
+    JOIN users requester ON c.requester_id = requester.id
+"""
+
+
+@router.get("", response_model=list[ConversationOut])
+def list_my_conversations(current_user: dict = Depends(get_current_user)):
+    """Kullanıcının sahip ya da istekçi olduğu, kendi tarafından gizlenmemiş konuşmaları döner."""
+    conn = get_connection()
+    rows = conn.execute(
+        CONVERSATION_LIST_QUERY + """
+        WHERE (c.owner_id = ? AND c.hidden_by_owner = 0)
+           OR (c.requester_id = ? AND c.hidden_by_requester = 0)
+        ORDER BY c.updated_at DESC
+        """,
+        (current_user["id"], current_user["id"]),
+    ).fetchall()
+    conn.close()
+    return [row_to_conversation(r) for r in rows]
+
+@router.get("/history", response_model=ConversationHistoryOut)
+def get_conversation_history(current_user: dict = Depends(get_current_user)):
+    """Tamamlanmış konuşmalardan 'Verdiğim Ödünçler' ve 'Aldığım Ödünçler' listelerini üretir."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    def get_delivery_label(conv_id):
+        msg = cursor.execute(
+            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
+            (conv_id,),
+        ).fetchone()
+        if msg and msg["extra_data"]:
+            return json.loads(msg["extra_data"]).get("dateLabel")
+        return None
+
+    def get_rating(conv_id, rater_id):
+        msg = cursor.execute(
+            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'rating' AND sender_id = ? ORDER BY id DESC LIMIT 1",
+            (conv_id, rater_id),
+        ).fetchone()
+        if msg and msg["extra_data"]:
+            return json.loads(msg["extra_data"]).get("rating")
+        return None
+
+    given_rows = cursor.execute(
+        CONVERSATION_LIST_QUERY + " WHERE c.owner_id = ? AND c.status = 'completed' ORDER BY c.updated_at DESC",
+        (current_user["id"],),
+    ).fetchall()
+
+    loans = []
+    for row in given_rows:
+        loans.append({
+            "id": row["id"],
+            "title": row["book_title"] or "Silinmiş kitap",
+            "person": row["requester_name"],
+            "date": get_delivery_label(row["id"]) or turkish_date(row["created_at"]),
+            "return_date": turkish_date(row["updated_at"]),
+            "status": "returned",
+            "rating": get_rating(row["id"], row["requester_id"]),
+            "comment": None,
+        })
+
+    borrowed_rows = cursor.execute(
+        CONVERSATION_LIST_QUERY + " WHERE c.requester_id = ? AND c.status = 'completed' ORDER BY c.updated_at DESC",
+        (current_user["id"],),
+    ).fetchall()
+
+    borrowed = []
+    for row in borrowed_rows:
+        book_row = None
+        if row["book_id"]:
+            book_row = cursor.execute("SELECT author, color FROM books WHERE id = ?", (row["book_id"],)).fetchone()
+
+        borrowed.append({
+            "id": row["id"],
+            "title": row["book_title"] or "Silinmiş kitap",
+            "author": book_row["author"] if book_row else "",
+            "owner": row["owner_name"],
+            "date": get_delivery_label(row["id"]) or turkish_date(row["created_at"]),
+            "return_date": turkish_date(row["updated_at"]),
+            "status": "returned",
+            "my_rating": get_rating(row["id"], current_user["id"]),
+            "color": book_row["color"] if book_row else "#c9d5e8",
+        })
+
+    conn.close()
+    return {"loans": loans, "borrowed": borrowed}
+
+
+@router.post("", response_model=ConversationOut)
+def create_conversation(data: ConversationCreate, current_user: dict = Depends(get_current_user)):
+    """Bir kitaba ödünç isteği göndererek yeni konuşma başlatır."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    book = cursor.execute("SELECT * FROM books WHERE id = ?", (data.book_id,)).fetchone()
+    if not book:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
+
+    if book["owner_id"] == current_user["id"]:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Kendi kitabına istek gönderemezsin.")
+
+    existing = cursor.execute(
+        """
+        SELECT id FROM conversations
+        WHERE book_id = ? AND requester_id = ? AND status = 'pending'
+        """,
+        (data.book_id, current_user["id"]),
+    ).fetchone()
+    if existing:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Bu kitap için zaten bekleyen bir isteğin var.")
+
+    cursor.execute(
+        """
+        INSERT INTO conversations (book_id, owner_id, requester_id, status)
+        VALUES (?, ?, ?, 'pending')
+        """,
+        (data.book_id, book["owner_id"], current_user["id"]),
+    )
+    conn.commit()
+    new_conv_id = cursor.lastrowid
+
+    cursor.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, type, text)
+        VALUES (?, ?, 'text', ?)
+        """,
+        (new_conv_id, current_user["id"], data.initial_message),
+    )
+
+    add_system_message(
+        cursor, new_conv_id,
+        f"📚 {book['title']} için ödünç isteği geldi.",
+        "prompt",
+        {"action": "respond_request"}
+    )
+    owner_row = cursor.execute("SELECT name FROM users WHERE id = ?", (book["owner_id"],)).fetchone()
+    owner_name = owner_row["name"] if owner_row else "Kullanıcı"
+    notify_conversation_participants(
+        cursor, new_conv_id,
+        book["owner_id"], owner_name, current_user["id"], current_user["name"],
+        owner_message=f"'{book['title']}' kitabını ödünç istedi.",
+        requester_message=f"'{book['title']}' için ödünç isteğin gönderildi.",
+        notif_type="loan_request", book_id=data.book_id,
+    )
+
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (new_conv_id,)).fetchone()
+    conn.close()
+
+    return row_to_conversation(row)
+
+
+@router.get("/{conversation_id}/messages", response_model=list[MessageOut])
+def list_messages(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+
+    conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    if not conv:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
+    if current_user["id"] not in (conv["owner_id"], conv["requester_id"]):
+        conn.close()
+        raise HTTPException(status_code=403, detail="Bu konuşmaya erişimin yok.")
+
+    rows = conn.execute(
+        "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC",
+        (conversation_id,),
+    ).fetchall()
+    conn.close()
+
+    return [row_to_message(r) for r in rows]
+
+
+@router.post("/{conversation_id}/messages", response_model=MessageOut)
+def send_message(conversation_id: int, data: MessageCreate, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = cursor.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    if not conv:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
+    if current_user["id"] not in (conv["owner_id"], conv["requester_id"]):
+        conn.close()
+        raise HTTPException(status_code=403, detail="Bu konuşmaya erişimin yok.")
+
+    cursor.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, type, text)
+        VALUES (?, ?, 'text', ?)
+        """,
+        (conversation_id, current_user["id"], data.text),
+    )
+    cursor.execute(
+        "UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?",
+        (conversation_id,),
+    )
+    conn.commit()
+    new_msg_id = cursor.lastrowid
+
+    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    conn.close()
+
+    return row_to_message(row)
+def add_system_message(cursor, conversation_id: int, text: str, msg_type: str = "system", extra_data: dict | None = None):
+    cursor.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
+        VALUES (?, NULL, ?, ?, ?)
+        """,
+        (conversation_id, msg_type, text, json.dumps(extra_data, ensure_ascii=False) if extra_data else None),
+    )
+
+
+def get_conversation_or_404(cursor, conversation_id: int, current_user_id: int):
+    conv = cursor.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
+    if current_user_id not in (conv["owner_id"], conv["requester_id"]):
+        raise HTTPException(status_code=403, detail="Bu konuşmaya erişimin yok.")
+    return conv
+
+
+def update_status_and_touch(cursor, conversation_id: int, new_status: str):
+    cursor.execute(
+        "UPDATE conversations SET status = ?, updated_at = strftime('%s','now') * 1000 WHERE id = ?",
+        (new_status, conversation_id),
+    )
+
+
+@router.post("/{conversation_id}/accept", response_model=ConversationOut)
+def accept_request(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if current_user["id"] != conv["owner_id"]:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Sadece kitap sahibi kabul edebilir.")
+    if conv["status"] != "pending":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Bu istek zaten yanıtlanmış.")
+
+    update_status_and_touch(cursor, conversation_id, "planned")
+    add_system_message(cursor, conversation_id, "İstek kabul edildi.")
+    add_system_message(cursor, conversation_id, "📅 Teslim tarihi belirle", "prompt", {"action": "set_delivery_date"})
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=f"'{book_title}' isteğini kabul ettin.",
+        requester_message=f"'{book_title}' isteğin kabul edildi.",
+        notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_conversation(row)
+
+
+@router.post("/{conversation_id}/reject", response_model=ConversationOut)
+def reject_request(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if current_user["id"] != conv["owner_id"]:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Sadece kitap sahibi reddedebilir.")
+    if conv["status"] != "pending":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Bu istek zaten yanıtlanmış.")
+
+    update_status_and_touch(cursor, conversation_id, "rejected")
+    add_system_message(cursor, conversation_id, "İstek reddedildi.")
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=f"'{book_title}' isteğini reddettin.",
+        requester_message=f"'{book_title}' isteğin reddedildi.",
+        notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_conversation(row)
+
+@router.post("/{conversation_id}/hide")
+def hide_conversation(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    """Konuşmayı sadece bu kullanıcının kendi listesinden gizler, karşı taraf hâlâ görebilir."""
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+
+    if current_user["id"] == conv["owner_id"]:
+        cursor.execute("UPDATE conversations SET hidden_by_owner = 1 WHERE id = ?", (conversation_id,))
+    else:
+        cursor.execute("UPDATE conversations SET hidden_by_requester = 1 WHERE id = ?", (conversation_id,))
+
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
+
+@router.post("/{conversation_id}/delivery-date", response_model=MessageOut)
+def set_delivery_date(conversation_id: int, data: DeliveryDateCreate, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if conv["status"] != "planned":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Teslim tarihi şu an belirlenemez.")
+
+    add_system_message(cursor, conversation_id, f"📅 Teslim tarihi: {data.date_label}", "delivery_date", {"dateLabel": data.date_label})
+    add_system_message(cursor, conversation_id, "📍 Artık buluşma konumunu paylaşabilirsin.", "system")
+    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    msg = f"'{book_title}' için teslim tarihi belirlendi: {data.date_label}"
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    new_msg_id = cursor.lastrowid - 1  # delivery_date mesajının id'si (son eklenen -1, çünkü sonra sistem mesajı da eklendi)
+    row = conn.execute("SELECT * FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_message(row)
+
+
+@router.post("/{conversation_id}/location", response_model=MessageOut)
+def share_location(conversation_id: int, data: LocationCreate, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+
+    cursor.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
+        VALUES (?, ?, 'location', ?, ?)
+        """,
+        (conversation_id, current_user["id"], "📍 Konum paylaşıldı", json.dumps({"lat": data.lat, "lon": data.lon})),
+    )
+    new_msg_id = cursor.lastrowid
+
+    if conv["status"] == "planned":
+        add_system_message(
+            cursor, conversation_id,
+            "📦 Kitap Teslim Edildi",
+            "prompt",
+            {"action": "mark_delivered"}
+        )
+
+    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+    conn.commit()
+
+    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    conn.close()
+    return row_to_message(row)
+
+
+@router.post("/{conversation_id}/mark-delivered", response_model=ConversationOut)
+def mark_delivered(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if conv["status"] != "planned":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Kitap şu an teslim edilmiş olarak işaretlenemez.")
+
+    update_status_and_touch(cursor, conversation_id, "delivered")
+    add_system_message(cursor, conversation_id, "📦 Kitap teslim edildi.")
+    add_system_message(cursor, conversation_id, "🔁 İade Sürecini Başlat", "prompt", {"action": "start_return"})
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    msg = f"'{book_title}' teslim edildi olarak işaretlendi."
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_conversation(row)
+
+
+@router.post("/{conversation_id}/start-return", response_model=ConversationOut)
+def start_return(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if conv["status"] != "delivered":
+        conn.close()
+        raise HTTPException(status_code=400, detail="İade süreci şu an başlatılamaz.")
+
+    update_status_and_touch(cursor, conversation_id, "returning")
+    add_system_message(cursor, conversation_id, "İade süreci başladı.")
+    add_system_message(cursor, conversation_id, "✅ İadeyi Tamamla", "prompt", {"action": "complete_return"})
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    msg = f"'{book_title}' için iade süreci başladı."
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_conversation(row)
+
+
+@router.post("/{conversation_id}/complete-return", response_model=ConversationOut)
+def complete_return(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if conv["status"] != "returning":
+        conn.close()
+        raise HTTPException(status_code=400, detail="İade şu an tamamlanamaz.")
+
+    update_status_and_touch(cursor, conversation_id, "completed")
+    add_system_message(cursor, conversation_id, "İşlem tamamlandı. Şimdi birbirinizi puanlayabilirsiniz.")
+    add_system_message(cursor, conversation_id, "⭐ Puan Ver", "prompt", {"action": "rate_person"})
+
+    owner_name, requester_name, book_title = get_participant_names(cursor, conv)
+    msg = f"'{book_title}' işlemi tamamlandı."
+    notify_conversation_participants(
+        cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+    )
+    conn.commit()
+
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    conn.close()
+    return row_to_conversation(row)
+
+
+@router.post("/{conversation_id}/rate", response_model=MessageOut)
+def rate_person(conversation_id: int, data: RatingCreate, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+    if conv["status"] != "completed":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Puanlama şu an yapılamaz.")
+
+    other_person_id = conv["owner_id"] if current_user["id"] == conv["requester_id"] else conv["requester_id"]
+    other_person = cursor.execute("SELECT name FROM users WHERE id = ?", (other_person_id,)).fetchone()
+
+    cursor.execute(
+        """
+        INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
+        VALUES (?, ?, 'rating', ?, ?)
+        """,
+        (conversation_id, current_user["id"], f"⭐ {other_person['name']}'a {data.rating} yıldız verdin.", json.dumps({"rating": data.rating, "targetUserId": other_person_id})),
+    )
+    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+
+    add_notification(
+        cursor, other_person_id, current_user["name"],
+        f"{current_user['name']} sana {data.rating} yıldız verdi.",
+        "rating", conversation_id, conv["book_id"],
+    )
+
+    conn.commit()
+    new_msg_id = cursor.lastrowid
+
+    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    conn.close()
+    return row_to_message(row)

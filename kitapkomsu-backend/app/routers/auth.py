@@ -1,0 +1,127 @@
+import os
+import json
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, HTTPException, Depends
+from jose import jwt
+from passlib.context import CryptContext
+
+from app.db.database import get_connection
+from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate
+from app.middleware.auth import get_current_user
+
+
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+JWT_SECRET = os.getenv("JWT_SECRET", "gelistirme-icin-varsayilan-anahtar")
+JWT_ALGORITHM = "HS256"
+TOKEN_EXPIRE_DAYS = 7
+
+
+def create_token(user_id: int) -> str:
+    expire = datetime.utcnow() + timedelta(days=TOKEN_EXPIRE_DAYS)
+    payload = {"sub": str(user_id), "exp": expire}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+@router.post("/register", response_model=AuthResponse)
+def register(data: RegisterRequest):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    existing = cursor.execute(
+        "SELECT id FROM users WHERE email = ?", (data.email,)
+    ).fetchone()
+
+    if existing:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Bu e-posta zaten kayıtlı.")
+
+    password_hash = pwd_context.hash(data.password)
+    avatar_seed = "".join(part[0] for part in data.name.split() if part)[:2].upper()
+
+    cursor.execute(
+        """
+        INSERT INTO users (name, email, password_hash, avatar_seed)
+        VALUES (?, ?, ?, ?)
+        """,
+        (data.name, data.email, password_hash, avatar_seed),
+    )
+    conn.commit()
+
+    new_user_id = cursor.lastrowid
+    conn.close()
+
+    token = create_token(new_user_id)
+    return AuthResponse(success=True, token=token)
+
+
+@router.post("/login", response_model=AuthResponse)
+def login(data: LoginRequest):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    user = cursor.execute(
+        "SELECT id, password_hash FROM users WHERE email = ?", (data.email,)
+    ).fetchone()
+    conn.close()
+
+    if not user or not pwd_context.verify(data.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
+
+    token = create_token(user["id"])
+    return AuthResponse(success=True, token=token)
+
+def row_to_profile(row) -> dict:
+    genres = json.loads(row["genres"]) if row["genres"] else []
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "city": row["city"],
+        "district": row["district"],
+        "bio": row["bio"],
+        "avatar_seed": row["avatar_seed"],
+        "genres": genres,
+    }
+
+
+@router.get("/me", response_model=UserProfileOut)
+def get_me(current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (current_user["id"],)).fetchone()
+    conn.close()
+    return row_to_profile(row)
+
+
+@router.put("/me", response_model=UserProfileOut)
+def update_me(data: UserProfileUpdate, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    updates = data.dict(exclude_unset=True)
+    if not updates:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Güncellenecek alan gönderilmedi.")
+
+    # genres bir liste, veritabanına JSON string olarak yazıyoruz
+    if "genres" in updates:
+        updates["genres"] = json.dumps(updates["genres"], ensure_ascii=False)
+
+    # avatar_seed'i isim değiştiyse otomatik güncelle
+    if "name" in updates:
+        updates["avatar_seed"] = "".join(part[0] for part in updates["name"].split() if part)[:2].upper()
+
+    set_clause = ", ".join(f"{key} = ?" for key in updates.keys())
+    values = list(updates.values()) + [current_user["id"]]
+
+    cursor.execute(f"UPDATE users SET {set_clause} WHERE id = ?", values)
+    conn.commit()
+
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (current_user["id"],)).fetchone()
+    conn.close()
+
+    return row_to_profile(row)

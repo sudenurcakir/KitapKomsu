@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="tr">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#245c4d" />
+  <title>KitapKomşu</title>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="app">
+    <header>
+      <div class="container topbar">
+
+        <button class="brand" id="brand">
+          <i data-lucide="library-big"></i>
+          <span>KitapKomşu</span>
+        </button>
+
+        <button class="mobile-menu-btn" id="mobile-menu-btn">
+          <i data-lucide="menu"></i>
+        </button>
+
+        <nav class="nav">
+          <button class="active" data-view="discover">Keşfet</button>
+          <button data-view="map">Harita</button>
+          <!-- onclick'i sildik, yerine data-view="about" ekledik -->
+          <button data-view="about">Nasıl Çalışır?</button>
+        </nav>
+
+        <div class="header-right">
+
+          <!-- 🔔 Yenilenen Minimalist Bildirim Butonu -->
+          <button id="notification-btn" class="icon-btn" style="position: relative;">
+            <i data-lucide="bell"></i>
+            <span class="notif-soft-dot"></span>
+          </button>
+
+          <!-- 💬 Mesajlaşma Butonu -->
+          <button id="chat-btn" class="icon-btn" style="position: relative;">
+            <i data-lucide="message-circle"></i>
+            <span class="msg-soft-dot"></span>
+          </button>
+
+          <!-- 👤 Profil Alanı ve Açılır Menü Container -->
+          <div class="profile-container" style="position: relative; display: inline-block;">
+
+            <!-- 🟢 Orijinal Yuvarlak Yeşil Avatar -->
+            <button id="profile-btn" class="icon-btn"
+              style="background: none; border: none; padding: 0; cursor: pointer;">
+              <img src="https://ui-avatars.com/api/?name=S+C&background=245c4d&color=fff"
+                style="width: 36px; height: 36px; border-radius: 50%; display: block;" alt="Profil">
+            </button>
+
+            <!-- 📑 Şık Profil Açılır Menüsü (Dropdown) -->
+            <div id="profile-dropdown" class="profile-dropdown">
+              <a href="#" class="dropdown-item" data-target="profile-hero"><i data-lucide="user"></i> Profilim</a>
+              <a href="#" class="dropdown-item" data-view="settings"><i data-lucide="settings"></i> Ayarlar</a>
+
+              <div class="dropdown-divider"></div>
+
+              <!-- 🌙 Tema Switch Satırı -->
+              <div class="dropdown-theme-row">
+                <div class="theme-label"><i data-lucide="moon"></i> Karanlık Mod</div>
+                <label class="switch-mini">
+                  <input type="checkbox" id="theme-toggle-checkbox">
+                  <span class="slider-mini"></span>
+                </label>
+              </div>
+
+              <div class="dropdown-divider"></div>
+
+              <a href="#" class="dropdown-item logout-item"><i data-lucide="log-out"></i> Çıkış Yap</a>
+            </div>
+          </div>
+
+          <!-- ➕ En sağdaki yeşil Kitap Ekleme Butonu -->
+          <button class="button primary small" id="add-button">
+            + Kitap
+          </button>
+
+        </div>
+      </div>
+    </header>
+
+    <div class="notification-dropdown" id="notificationDropdown">
+      <div class="dropdown-header">
+        <h3>Bildirimler</h3>
+        <button id="clearNotifications">Temizle</button>
+      </div>
+
+
+      <div class="notification-list" id="notification-list">
+        <!-- İçerik script.js içindeki renderNotifications() tarafından dinamik olarak dolduruluyor -->
+      </div>
+    </div>
+
+
+
+    <main class="container" id="content"></main>
+
+    <footer>
+      <div class="container">KitapKomşu · Komşuluk, hikâyelerle büyür.</div>
+    </footer>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <!-- 💬 Premium Yan Mesaj Paneli -->
+  <div id="message-sidebar" class="msg-sidebar">
+    <div class="sidebar-header">
+      <h2>Mesajlar</h2>
+      <button id="close-sidebar-btn" class="sidebar-close-btn">&times;</button>
+    </div>
+
+    <div class="sidebar-search-wrap">
+      <i data-lucide="search" style="width:16px;height:16px;color:var(--muted);margin-right:0;"></i>
+      <input type="text" id="conversation-search-input" placeholder="Sohbetlerde ara..." autocomplete="off">
+    </div>
+
+    <div class="sidebar-body" id="conversation-list">
+      <!-- İçerik script.js içindeki renderConversations() tarafından dolduruluyor -->
+    </div>
+
+    <div class="sidebar-footer">
+      <button id="go-to-full-chat">Tüm Mesaj Paneline Git ↗</button>
+    </div>
+  </div>
+
+  <!-- Arka Planı Yumuşatıp Buğulayan Perde -->
+  <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+
+</html>

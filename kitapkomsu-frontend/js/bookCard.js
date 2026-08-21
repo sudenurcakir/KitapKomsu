@@ -1,0 +1,289 @@
+import { state, currentUser, saveBooks, notifications, saveNotifications, categories } from './state.js';
+import { esc, modalRoot, toast } from './utils.js';
+import { createBook, updateBook, createConversation, toggleBookFavorite } from './api.js';
+
+export function bookCard(book) {
+    const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
+    return `
+    <article class="book">
+        <div class="cover" style="--cover:${book.color}">
+            <span class="available">${statusText}</span>
+            ${book.cover
+            ? `<img src="${book.cover}" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">`
+            : '📖'}
+        </div>
+        <div class="book-main">
+            <span class="chip">${esc(book.category)}</span>
+            <h3>${esc(book.title)}</h3>
+            <p class="author">${esc(book.author)}</p>
+            <div class="owner">
+                <span class="avatar">${esc(book.owner[0])}</span>
+                <span>${esc(book.owner)}<small>⌖ ${esc(book.location)}</small></span>
+            </div>
+            <button class="button secondary small" 
+        style="margin-top:14px;width:100%" 
+        data-book-id="${book.id}">
+    İncele
+</button>
+        </div>
+    </article>`;
+}
+export function bookModal(book) {
+    if (!book) {
+        toast("Bu kitap artık mevcut değil.");
+        return;
+    }
+    book.viewCount = (book.viewCount || 0) + 1;
+    updateBook(book.id, { view_count: book.viewCount }).catch(err => console.error("View count güncellenemedi:", err));
+    renderBookModal(book);
+}
+export function renderBookModal(book) {
+    const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
+
+    modalRoot.innerHTML = `
+    <div class="backdrop" onclick="closeModal()">
+        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+            
+            <span class="eyebrow">${statusText}</span>
+            
+            <div class="detail">
+                ${book.cover
+            ? `<img src="${book.cover}" class="book-cover-img" alt="${esc(book.title)}">`
+            : `<div class="cover" style="--cover:${book.color}"><i data-lucide="book"></i></div>`
+        }
+                <div>
+                    <span class="chip">${esc(book.category)}</span>
+                    <h2>${esc(book.title)}</h2>
+                    
+                    <div class="book-info-grid">
+                        <div>
+                            <span><i data-lucide="user"></i> Yazar</span>
+                            <strong>${esc(book.author)}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="tag"></i> Kategori</span>
+                            <strong>${esc(book.category)}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="building-2"></i> Yayınevi</span>
+                            <strong>${esc(book.publisher || "Henüz yüklenmedi")}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="calendar"></i> Basım Yılı</span>
+                            <strong>${esc(book.publishYear || "Henüz yüklenmedi")}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="globe"></i> Dil</span>
+                            <strong>${esc(book.language || "Henüz yüklenmedi")}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="file-text"></i> Sayfa</span>
+                            <strong>${esc(book.pageCount || "Henüz yüklenmedi")}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="hash"></i> ISBN</span>
+                            <strong>${esc(book.isbn || "Henüz yüklenmedi")}</strong>
+                        </div>
+                        <div>
+                            <span><i data-lucide="star"></i> Puan</span>
+                            <strong>${book.rating || 0}</strong>
+                        </div>
+                    </div>
+                    
+                    <div class="book-stats">
+                        <div>
+                            <i data-lucide="eye"></i>
+                            <strong>${book.viewCount || 0}</strong>
+                            <span>Görüntülenme</span>
+                        </div>
+                        <div>
+                            <i data-lucide="heart"></i>
+                            <strong>${book.favoriteCount || 0}</strong>
+                            <span>Favori</span>
+                        </div>
+                        <div>
+                            <i data-lucide="book-open"></i>
+                            <strong>${book.borrowCount || 0}</strong>
+                            <span>Ödünç</span>
+                        </div>
+                    </div>
+                    
+                    <button class="button secondary small ${book.isFavorite ? 'favorited' : ''}" 
+                            onclick="toggleFavorite(this, '${esc(book.title)}')">
+                        ${book.isFavorite
+            ? '<i data-lucide="heart" class="favorited-icon"></i> Favorilerden Çıkar'
+            : '<i data-lucide="heart"></i> Favorilere Ekle'
+        }
+                    </button>
+                </div>
+            </div>
+
+            <p>${esc(book.description)}</p>
+
+            <form class="form" id="loan-form">
+                <label>İstek notun
+                    <textarea name="note" placeholder="Örn. Bu kitabı çok merak ediyorum, iki hafta içinde geri getirebilirim."></textarea>
+                </label>
+                <div class="modal-actions">
+                    <a class="button secondary" target="_blank" rel="noopener" href="${mapUrl(book)}" style="text-decoration:none">
+                        <i data-lucide="map-pin"></i> Konumu aç
+                    </a>
+                    <button class="button primary">Ödünç iste</button>
+                </div>
+            </form>
+        </section>
+    </div>`;
+
+    // !!! ÖNEMLİ: Yeni eklenen HTML'deki ikonları aktif et
+    lucide.createIcons();
+
+    document.querySelector("#loan-form").onsubmit = async function (event) {
+        event.preventDefault();
+
+        const submitBtn = event.currentTarget.querySelector("button[type=submit], .button.primary");
+        if (submitBtn.disabled) return;
+        submitBtn.disabled = true;
+        const originalLabel = submitBtn.textContent;
+        submitBtn.textContent = "Gönderiliyor...";
+
+        const formData = new FormData(event.currentTarget);
+        const note = formData.get("note")?.trim() || `Merhaba, "${book.title}" kitabını ödünç alabilir miyim?`;
+
+        try {
+            await createConversation(book.id, note);
+            book.borrowCount = (book.borrowCount || 0) + 1;
+            closeModal();
+            toast(`${book.owner} adlı kullanıcıya ödünç isteğin gönderildi.`);
+
+            const { loadConversationsFromServer } = await import('./state.js');
+            await loadConversationsFromServer();
+            if (typeof window.renderConversations === 'function') {
+                window.renderConversations();
+            }
+            if (state.view === "profile") renderProfile();
+        } catch (err) {
+            toast("İstek gönderilemedi: " + err.message);
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
+        }
+    };
+}
+export async function toggleFavorite(btn, bookTitle) {
+    const book = state.books.find(b => b.title === bookTitle);
+    if (!book) return;
+
+    if (btn) btn.disabled = true;
+
+    try {
+        const updated = await toggleBookFavorite(book.id);
+        book.isFavorite = updated.is_favorite;
+        book.favoriteCount = updated.favorite_count;
+
+        toast(book.isFavorite
+            ? `${bookTitle} favorilerine eklendi.`
+            : `${bookTitle} favorilerden kaldırıldı.`
+        );
+
+        if (document.getElementById("loan-form")) {
+            renderBookModal(book);
+        }
+
+        if (state.view === "profile") {
+            renderProfile();
+        }
+    } catch (err) {
+        toast("Favori güncellenemedi: " + err.message);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+export async function fetchBookCover(title, author) {
+    try {
+        const query = encodeURIComponent(`${title} ${author}`);
+        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=1`);
+
+        if (res.status === 429) {
+            console.warn("Google Books API rate limit aşıldı, kapak olmadan devam ediliyor.");
+            return null;
+        }
+
+        const data = await res.json();
+        const thumbnail = data.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
+        return thumbnail ? thumbnail.replace("http://", "https://") : null;
+    } catch (err) {
+        console.error("Kapak çekilemedi:", err);
+        return null;
+    }
+}
+export function addModal() {
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kütüphanene ekle</span><h2>Bir kitabını paylaş</h2><p>Bilgiler yalnızca bu tarayıcıda saklanır.</p><form class="form two" id="add-form"><label>Kitabın adı<input required name="title" placeholder="Örn. Simyacı" /></label><label>Yazar<input required name="author" placeholder="Örn. Paulo Coelho" /></label><label>Kategori<select name="category">${categories.slice(1).map(category => `<option>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" placeholder="Örn. Beşiktaş, İstanbul" /></label><label class="wide">Kısa açıklama<textarea name="description" placeholder="Kitap hakkında birkaç cümle..."></textarea></label><p class="note wide"></p><button class="button primary wide">Kitabı paylaş</button></form></section></div>`;
+    document.querySelector("[data-close]").addEventListener("click", closeModal);
+    document.querySelector("#add-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+
+        toast("Kitap ekleniyor, konumun ve kapak aranıyor...");
+
+        const cover = await fetchBookCover(data.title, data.author);
+
+        let lat = 41.0082;
+        let lon = 28.9784;
+
+        if (navigator.geolocation) {
+            try {
+                const position = await new Promise((resolve, reject) => {
+                    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
+                });
+                lat = position.coords.latitude;
+                lon = position.coords.longitude;
+            } catch (err) {
+                // Konum alınamadı, sabit değerle devam ediyoruz
+            }
+        }
+
+        try {
+            const newBook = await createBook({
+                title: data.title,
+                author: data.author,
+                category: data.category,
+                location: data.location,
+                lat,
+                lon,
+                description: data.description,
+                color: "#c9d5e8",
+                cover: cover
+            });
+
+            // Backend'den dönen kitabı frontend formatına çevirip listeye ekliyoruz
+            state.books.unshift({
+                id: newBook.id,
+                title: newBook.title,
+                author: newBook.author,
+                category: newBook.category,
+                owner: newBook.owner_name,
+                ownerId: newBook.owner_id,
+                location: newBook.location,
+                lat: newBook.lat,
+                lon: newBook.lon,
+                description: newBook.description,
+                color: newBook.color,
+                isAvailable: newBook.is_available,
+                cover: newBook.cover,
+                rating: newBook.rating,
+                viewCount: newBook.view_count,
+                favoriteCount: newBook.favorite_count,
+                borrowCount: newBook.borrow_count,
+                createdAt: newBook.created_at
+            });
+
+            closeModal();
+            state.view = "discover";
+            render();
+            toast(cover ? "Kitabın kapağıyla birlikte eklendi." : "Kitabın eklendi (kapak bulunamadı).");
+        } catch (err) {
+            toast("Kitap eklenemedi: " + err.message);
+        }
+    });
+}
+export function mapUrl(book) { return `https://www.openstreetmap.org/?mlat=${book.lat}&mlon=${book.lon}#map=16/${book.lat}/${book.lon}`; }
