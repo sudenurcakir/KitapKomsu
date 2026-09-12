@@ -7,7 +7,7 @@ import {
     loadLoanHistory, saveLoanHistory, loanHistory,
     loadConversations, saveConversations, conversations,
     conversationQuery,
-    initialNotifications, loadNotifications, saveNotifications, notifications,
+    notifications, loadNotificationsFromServer,
     loadBooksFromServer, loadCurrentUserFromServer, loadConversationsFromServer,
     loadHistoryFromServer
 } from './state.js';
@@ -30,7 +30,12 @@ window.renderConversations = renderConversations;
 import { renderSettings } from './settings.js';
 import { isLoggedIn, logout } from './session.js';
 import { renderLoginScreen } from './login.js';
-import { rateConversation as apiRateConversation2 } from './api.js';
+import {
+    rateConversation as apiRateConversation2,
+    markNotificationRead as apiMarkNotificationRead,
+    deleteNotificationApi,
+    clearNotificationsApi
+} from './api.js';
 
 const toastRoot = document.querySelector("#toast-root");
 
@@ -39,7 +44,7 @@ function renderDiscover() {
         const text = `${book.title} ${book.author} ${book.category}`.toLocaleLowerCase("tr");
         return text.includes(state.query.toLocaleLowerCase("tr")) && (state.category === "Tümü" || book.category === state.category);
     });
-    content.innerHTML = `<section class="hero"><div><span class="eyebrow">Mahallendeki hikâyeler</span><h1>Kitaplar raflarda değil, <em>komşularda</em> yaşasın.</h1><p>Yakınındaki okurların paylaşmak istediği kitapları bul, ödünç iste ve okuma çevreni büyüt.</p><button class="button primary" data-add>Kitap paylaş</button></div><div class="hero-card"><span>📖</span><strong>Bir kitabın yeni bir okura ulaşmasına yardımcı ol.</strong><small>Yaklaşık konum · Güvenli buluşma</small></div></section><section class="section-head"><div><h2>Yakınındaki kitaplar</h2><p>${visible.length} kitap bulundu</p></div><button class="link-button" data-view="map">Konumları gör →</button></section><section class="filters"><label class="search"><span>⌕</span><input id="search" value="${esc(state.query)}" placeholder="Kitap adı, yazar veya kategori ara" /></label><div class="pills">${categories.map(category => `<button class="${state.category === category ? "selected" : ""}" data-category="${category}">${category}</button>`).join("")}</div></section><section class="books">${visible.length ? visible.map(bookCard).join("") : `<div class="empty">🔎<b>Aradığın kitap bulunamadı</b>Başka bir arama veya kategori deneyebilirsin.</div>`}</section>`;
+    content.innerHTML = `<section class="hero"><div><span class="eyebrow">Mahallendeki hikâyeler</span><h1>Kitaplar raflarda değil, <em>komşularda</em> yaşasın.</h1><p>Yakınındaki okurların paylaşmak istediği kitapları bul, ödünç iste ve okuma çevreni büyüt.</p><button class="button primary" data-add>Kitap paylaş</button></div><div class="hero-card" style="background-image:url('img/hero-illustration.png')"><div class="hero-card-overlay"></div></div></section><section class="section-head"><div><h2>Yakınındaki kitaplar</h2><p>${visible.length} kitap bulundu</p></div><button class="link-button" data-view="map">Konumları gör →</button></section><section class="filters"><label class="search"><span>⌕</span><input id="search" value="${esc(state.query)}" placeholder="Kitap adı, yazar veya kategori ara" /></label><div class="pills">${categories.map(category => `<button class="${state.category === category ? "selected" : ""}" data-category="${category}">${category}</button>`).join("")}</div></section><section class="books">${visible.length ? visible.map(bookCard).join("") : `<div class="empty">🔎<b>Aradığın kitap bulunamadı</b>Başka bir arama veya kategori deneyebilirsin.</div>`}</section>`;
     document.querySelector("#search").addEventListener("input", event => { state.query = event.target.value; renderDiscover(); });
 }
 
@@ -640,6 +645,7 @@ function openEditProfileModal() {
     });
 }
 document.addEventListener("click", event => {
+    console.log("TIKLANAN ELEMENT:", event.target, "data-book-id var mı:", event.target.closest("[data-book-id]"));
     // Navigasyon (Sayfa geçişleri)
     const view = event.target.closest("[data-view]")?.dataset.view;
     if (view) {
@@ -764,9 +770,10 @@ notificationDropdown.addEventListener("click", (event) => {
     if (deleteBtn) {
         event.stopPropagation();
         const deleteId = Number(deleteBtn.dataset.notifDelete);
-        notifications = notifications.filter(n => n.id !== deleteId);
-        saveNotifications();
+        const idx = notifications.findIndex(n => n.id === deleteId);
+        if (idx !== -1) notifications.splice(idx, 1);
         renderNotifications();
+        deleteNotificationApi(deleteId).catch(err => toast("Bildirim silinemedi: " + err.message));
         return;
     }
 
@@ -778,8 +785,8 @@ notificationDropdown.addEventListener("click", (event) => {
     if (!notif) return;
     notif.read = true;
 
-    saveNotifications();
     renderNotifications();
+    apiMarkNotificationRead(id).catch(err => console.error("Bildirim okundu işaretlenemedi:", err));
 
     if (notif.relatedBookId) {
         notificationDropdown.classList.remove("active");
@@ -803,9 +810,9 @@ const clearNotificationsBtn = document.getElementById("clearNotifications");
 if (clearNotificationsBtn) {
     clearNotificationsBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        notifications = [];
-        saveNotifications();
+        notifications.length = 0;
         renderNotifications();
+        clearNotificationsApi().catch(err => toast("Bildirimler temizlenemedi: " + err.message));
     });
 }
 
@@ -904,7 +911,9 @@ document.addEventListener("click", async (event) => {
             await loadBooksFromServer();
             await loadConversationsFromServer();
             await loadHistoryFromServer();
+            await loadNotificationsFromServer();
             renderConversations();
+            renderNotifications();
             render();
             toast(`Tekrar hoş geldin, ${currentUser.name.split(" ")[0]}!`);
         });
@@ -936,7 +945,9 @@ async function startApp() {
             await loadBooksFromServer();
             await loadConversationsFromServer();
             await loadHistoryFromServer();
+            await loadNotificationsFromServer();
             renderConversations();
+            renderNotifications();
             render();
         });
     } else {
@@ -944,7 +955,9 @@ async function startApp() {
         await loadBooksFromServer();
         await loadConversationsFromServer();
         await loadHistoryFromServer();
+        await loadNotificationsFromServer();
         renderConversations();
+        renderNotifications();
         render();
     }
 }

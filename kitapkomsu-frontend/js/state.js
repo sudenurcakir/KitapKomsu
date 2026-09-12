@@ -273,17 +273,31 @@ export function saveConversations() { localStorage.setItem("kitap-komsu-conversa
 export let conversations = loadConversations();
 export let conversationQuery = "";
 
-export const initialNotifications = [
-    { id: 1, type: "loan_request", actor: "Ahmet Yılmaz", initials: "AY", message: "Kürk Mantolu Madonna kitabını ödünç almak istiyor.", createdAt: Date.now() - 2 * 60 * 1000, read: false, relatedBookId: 1 },
-    { id: 2, type: "return_reminder", actor: "Teslim Hatırlatması", initials: "TH", message: "Dune kitabını teslim etmene 2 gün kaldı.", createdAt: Date.now() - 3 * 60 * 60 * 1000, read: false, relatedBookId: 2 },
-    { id: 3, type: "rating", actor: "Elif Demir", initials: "ED", message: "Sana 5 yıldız verdi.", createdAt: Date.now() - 26 * 60 * 60 * 1000, read: true, relatedBookId: null }
-];
-export function loadNotifications() {
-    try { return JSON.parse(localStorage.getItem("kitap-komsu-notifications")) || initialNotifications; }
-    catch { return initialNotifications; }
+export let notifications = [];
+
+export async function loadNotificationsFromServer() {
+    const { fetchNotifications } = await import('./api.js');
+    try {
+        const rows = await fetchNotifications();
+        notifications.length = 0;
+        rows.forEach(n => notifications.push({
+            id: n.id,
+            type: n.type,
+            actor: n.actor_name,
+            initials: n.initials,
+            message: n.message,
+            createdAt: new Date(n.created_at.replace(' ', 'T') + 'Z').getTime(),
+            read: n.read,
+            relatedBookId: n.related_book_id,
+            relatedConversationId: n.related_conversation_id
+        }));
+        return notifications;
+    } catch (err) {
+        console.error("Bildirimler yüklenemedi:", err);
+        notifications.length = 0;
+        return notifications;
+    }
 }
-export function saveNotifications() { localStorage.setItem("kitap-komsu-notifications", JSON.stringify(notifications)); }
-export let notifications = loadNotifications();
 
 export function deleteConversation(id) {
     const idx = conversations.findIndex(c => c.id === id);

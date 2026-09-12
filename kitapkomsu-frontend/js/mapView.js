@@ -593,7 +593,7 @@ export function renderMap() {
          </div>`;
 
         const actionButtonHtml = isAvailable
-            ? `<button class="popup-btn primary" onclick="alert('${esc(book.title)} için ödünç isteği gönderildi!')">Ödünç İste</button>`
+            ? `<button class="popup-btn primary" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">Ödünç İste</button>`
             : `<button class="popup-btn disabled" disabled>Şu An Ödünçte</button>`;
         const distanceHtml = (userLat !== null)
             ? `<p class="popup-distance">📍 Senden ${distanceKm(userLat, userLon, book.lat, book.lon).toFixed(1)} km</p>`

@@ -1,4 +1,4 @@
-import { state, currentUser, saveBooks, notifications, saveNotifications, categories } from './state.js';
+import { state, currentUser, saveBooks, categories } from './state.js';
 import { esc, modalRoot, toast } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite } from './api.js';
 

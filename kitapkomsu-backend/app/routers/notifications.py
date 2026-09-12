@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.db.database import get_connection
 from app.models.schemas import NotificationOut
 from app.middleware.auth import get_current_user
+from app.routers.conversations import generate_delivery_reminders
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
@@ -24,7 +25,12 @@ def row_to_notification(row) -> dict:
 @router.get("", response_model=list[NotificationOut])
 def list_notifications(current_user: dict = Depends(get_current_user)):
     conn = get_connection()
-    rows = conn.execute(
+    cursor = conn.cursor()
+
+    generate_delivery_reminders(cursor, current_user["id"])
+    conn.commit()
+
+    rows = cursor.execute(
         "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC",
         (current_user["id"],),
     ).fetchall()

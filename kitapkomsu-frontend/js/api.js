@@ -142,3 +142,27 @@ export async function hideConversation(conversationId) {
         method: "POST"
     });
 }
+
+// ---- Notifications ----
+
+export async function fetchNotifications() {
+    return apiFetch("/api/notifications");
+}
+
+export async function markNotificationRead(notificationId) {
+    return apiFetch(`/api/notifications/${notificationId}/read`, {
+        method: "POST"
+    });
+}
+
+export async function deleteNotificationApi(notificationId) {
+    return apiFetch(`/api/notifications/${notificationId}`, {
+        method: "DELETE"
+    });
+}
+
+export async function clearNotificationsApi() {
+    return apiFetch("/api/notifications/clear", {
+        method: "POST"
+    });
+}

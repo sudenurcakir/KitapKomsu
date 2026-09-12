@@ -40,6 +40,65 @@ def get_participant_names(cursor, conv):
         book_title = book["title"] if book else None
     return (owner["name"] if owner else "Kullanıcı"), (requester["name"] if requester else "Kullanıcı"), book_title
 
+def parse_turkish_date_label(label: str):
+    """'15 Ağustos, 15:00' gibi serbest metinden gün/ay çıkarır, mevcut yılı varsayar."""
+    if not label:
+        return None
+    try:
+        first_part = label.split(",")[0].strip()
+        tokens = first_part.split()
+        if len(tokens) < 2:
+            return None
+        day = int(tokens[0])
+        month_map = {m.lower(): i + 1 for i, m in enumerate(TURKISH_MONTHS)}
+        month = month_map.get(tokens[1].strip().lower())
+        if not month:
+            return None
+        return datetime(datetime.now().year, month, day)
+    except (ValueError, IndexError):
+        return None
+
+
+def generate_delivery_reminders(cursor, user_id):
+    """Teslim tarihi yaklaşan/bugün olan 'planned' konuşmalar için bildirim üretir (panel her açıldığında kontrol edilir)."""
+    today = datetime.now().date()
+    today_start_ms = int(datetime.combine(today, datetime.min.time()).timestamp() * 1000)
+
+    rows = cursor.execute(
+        "SELECT * FROM conversations WHERE owner_id = ? AND status = 'planned'", (user_id,)
+    ).fetchall()
+
+    for conv in rows:
+        msg = cursor.execute(
+            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
+            (conv["id"],),
+        ).fetchone()
+        if not msg or not msg["extra_data"]:
+            continue
+
+        target_date = parse_turkish_date_label(json.loads(msg["extra_data"]).get("dateLabel"))
+        if not target_date:
+            continue
+
+        days_left = (target_date.date() - today).days
+        if days_left not in (0, 2):
+            continue
+
+        reminder_type = "delivery_today" if days_left == 0 else "delivery_soon"
+
+        already_sent = cursor.execute(
+            "SELECT id FROM notifications WHERE related_conversation_id = ? AND type = ? AND created_at >= ?",
+            (conv["id"], reminder_type, today_start_ms),
+        ).fetchone()
+        if already_sent:
+            continue
+
+        book_row = cursor.execute("SELECT title FROM books WHERE id = ?", (conv["book_id"],)).fetchone()
+        book_title = book_row["title"] if book_row else "kitap"
+        message = "Bugün teslim etmen gerekiyor." if days_left == 0 else "Teslim etmene 2 gün kaldı."
+
+        add_notification(cursor, user_id, "Teslim Hatırlatması", f"'{book_title}' - {message}", reminder_type, conv["id"], conv["book_id"])
+        
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 

@@ -489,6 +489,11 @@ export function openLocationMapModal(lat, lon) {
             <span class="eyebrow">Paylaşılan Konum</span>
             <h2>Harita</h2>
             <div id="location-modal-map" style="width:100%; height:360px; border-radius:14px; overflow:hidden; margin-top:14px; border:1px solid var(--line);"></div>
+            <div class="modal-actions">
+                <a class="button primary wide" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" style="text-decoration:none; display:flex; align-items:center; justify-content:center; gap:8px;">
+                    <i data-lucide="compass" style="margin-right:0; stroke:white;"></i> Yol Tarifi Al
+                </a>
+            </div>
         </section>
     </div>`;
 
@@ -539,6 +544,9 @@ ${groupMessagesByDate(messages).map(item => {
             </div>
 
             <form class="chat-input-row" id="chat-input-form">
+                <button type="button" class="chat-icon-btn" id="chat-location-btn" title="Konum paylaş">
+                    <i data-lucide="map-pin"></i>
+                </button>
                 <input type="text" id="chat-input" placeholder="Mesaj yaz..." autocomplete="off" required>
                 <button type="submit" class="button primary small">Gönder</button>
             </form>
@@ -546,6 +554,7 @@ ${groupMessagesByDate(messages).map(item => {
     </div>`;
 
     lucide.createIcons();
+    initLocationBubbles(conv);
 
     const messagesEl = document.getElementById("chat-messages");
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -569,6 +578,31 @@ ${groupMessagesByDate(messages).map(item => {
 
         sendConversationMessage(conv, text, () => openChatModal(conversationId));
     });
+
+    const locationBtn = document.getElementById("chat-location-btn");
+    if (locationBtn) {
+        locationBtn.addEventListener("click", () => {
+            if (!navigator.geolocation) {
+                toast("Tarayıcın konum özelliğini desteklemiyor.");
+                return;
+            }
+            toast("Konumun alınıyor...");
+            navigator.geolocation.getCurrentPosition(
+                async (position) => {
+                    const { latitude, longitude } = position.coords;
+                    try {
+                        await apiShareLocation(conv.id, latitude, longitude);
+                        await refreshConversationFromServer(conv);
+                        renderConversations();
+                        openChatModal(conversationId);
+                    } catch (err) {
+                        toast("Konum paylaşılamadı: " + err.message);
+                    }
+                },
+                () => toast("Konum alınamadı, izin verdiğinden emin ol.")
+            );
+        });
+    }
 }
 export function hubChatPaneHtml(conv) {
     const messages = conv.messages || [];
@@ -735,187 +769,6 @@ export async function renderMessagesHub() {
     }
 
     content.innerHTML = `
-<style>
-    .hub-page { padding: 40px 0 20px; }
-    .hub-title-row { margin-bottom: 20px; }
-    .hub-layout {
-        display: grid;
-        grid-template-columns: 320px 1fr;
-        gap: 0;
-        height: 640px;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        overflow: hidden;
-        background: var(--paper);
-    }
-    .hub-list-col { border-right: 1px solid var(--line); overflow-y: auto; }
-    .hub-list-col .msg-item.active-hub { background: var(--sage); }
-    .hub-chat-col { display: flex; flex-direction: column; padding: 22px; min-height: 0; }
-    .hub-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); }
-    @media (max-width: 760px) {
-        .hub-layout { grid-template-columns: 1fr; height: auto; }
-        .hub-list-col { border-right: none; border-bottom: 1px solid var(--line); max-height: 280px; }
-    }
-
-    /* ↓↓↓ YENİ EKLENEN ÜÇ PARÇA ↓↓↓ */
-
-    .chat-date-divider {
-        text-align: center;
-        margin: 16px 0;
-    }
-    .chat-system-message {
-    text-align: center;
-    margin: 10px 0;
-    font-size: .78rem;
-    color: var(--muted);
-    }
-    .chat-prompt-chip {
-    display: block;
-    text-align: center;
-    margin: 6px auto 12px;
-    padding: 8px 16px;
-    background: var(--sage);
-    color: var(--ink);
-    border: 1px solid var(--green);
-    border-radius: 999px;
-    font-size: .8rem;
-    font-weight: 700;
-    cursor: pointer;
-    width: fit-content;
-    transition: background .15s;
-}
-.chat-prompt-chip:hover {
-    background: var(--green);
-    color: white;
-}
-    .chat-action-card {
-    background: var(--cream);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 16px;
-    margin: 12px auto;
-    max-width: 320px;
-    text-align: center;
-}
-.chat-action-icon {
-    font-size: 1.6rem;
-    margin-bottom: 6px;
-}
-.chat-action-text {
-    font-size: .86rem;
-    color: var(--ink);
-    line-height: 1.4;
-    margin-bottom: 12px;
-}
-.chat-action-buttons {
-    display: flex;
-    gap: 8px;
-}
-.chat-action-btn {
-    flex: 1;
-    padding: 9px 10px;
-    border-radius: 9px;
-    font-size: .82rem;
-    font-weight: 700;
-    cursor: pointer;
-    border: 1px solid var(--line);
-}
-.chat-action-accept {
-    background: var(--green);
-    color: white;
-    border-color: var(--green);
-}
-.chat-action-accept:hover { background: var(--ink); }
-.chat-action-reject {
-    background: var(--paper);
-    color: #9b4a29;
-    border-color: var(--line);
-}
-.chat-action-reject:hover { background: #f8ece7; }
-.chat-action-resolved {
-    font-size: .82rem;
-    font-weight: 700;
-}
-.chat-action-accepted { color: #2e7d32; }
-.chat-action-rejected { color: #9b4a29; }
-
-    .chat-date-divider span {
-        background: var(--cream);
-        color: var(--muted);
-        font-size: .75rem;
-        font-weight: 700;
-        padding: 5px 14px;
-        border-radius: 999px;
-    }
-
-    .chat-input-row { display: flex; align-items: center; gap: 8px; }
-.chat-icon-btn {
-    width: 40px; height: 40px;
-    display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--paper);
-    color: var(--muted);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background .15s, color .15s;
-}
-.chat-icon-btn [data-lucide] {
-    width: 18px;
-    height: 18px;
-    margin-right: 0;
-    stroke: currentColor;
-}
-.chat-bubble-location {
-    padding: 8px;
-}
-.chat-location-label {
-    font-size: .78rem;
-    font-weight: 700;
-    padding: 2px 4px 6px;
-}
-.chat-location-map {
-    width: 220px;
-    height: 130px;
-    border-radius: 10px;
-    overflow: hidden;
-    background: var(--cream);
-    cursor: pointer;
-}
-.chat-icon-btn:hover { background: var(--cream); color: var(--green); }
-.chat-send-btn { background: var(--green); color: white; border-color: var(--green); }
-.chat-send-btn:hover { background: var(--ink); }
-
-    .chat-menu-dropdown {
-        display: none;
-        position: absolute;
-        top: 38px; right: 0;
-        background: var(--paper);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        box-shadow: 0 10px 26px rgba(24,51,45,.12);
-        padding: 6px;
-        z-index: 30;
-        min-width: 180px;
-    }
-    .chat-menu-dropdown.open { display: block; }
-    .chat-menu-dropdown button {
-        width: 100%;
-        display: flex; align-items: center; gap: 8px;
-        padding: 9px 10px;
-        border: none; background: transparent;
-        border-radius: 8px;
-        font-size: .85rem; font-weight: 600;
-        color: var(--ink);
-        cursor: pointer;
-        text-align: left;
-    }
-    .chat-menu-dropdown button:hover { background: var(--cream); }
-    .chat-menu-dropdown button i { width: 15px; height: 15px; margin-right: 0; color: var(--muted); }
-    .chat-menu-danger { color: #9b4a29 !important; }
-    .chat-menu-danger i { color: #9b4a29 !important; }
-</style>
-
     <section class="page hub-page">
        <div class="hub-title-row" style="display:flex; align-items:flex-start; justify-content:space-between;">
     <div>
