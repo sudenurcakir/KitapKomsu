@@ -7,7 +7,7 @@ from jose import jwt
 from passlib.context import CryptContext
 
 from app.db.database import get_connection
-from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate
+from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate, PasswordResetRequest
 from app.middleware.auth import get_current_user
 
 
@@ -125,3 +125,53 @@ def update_me(data: UserProfileUpdate, current_user: dict = Depends(get_current_
     conn.close()
 
     return row_to_profile(row)
+@router.delete("/me")
+def delete_me(current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+    uid = current_user["id"]
+
+    conv_rows = cursor.execute(
+        "SELECT id FROM conversations WHERE owner_id = ? OR requester_id = ?", (uid, uid)
+    ).fetchall()
+    conv_ids = [r["id"] for r in conv_rows]
+
+    if conv_ids:
+        placeholders = ",".join("?" for _ in conv_ids)
+        cursor.execute(f"DELETE FROM messages WHERE conversation_id IN ({placeholders})", conv_ids)
+        cursor.execute(f"DELETE FROM conversations WHERE id IN ({placeholders})", conv_ids)
+
+    cursor.execute("DELETE FROM messages WHERE sender_id = ?", (uid,))
+    cursor.execute("DELETE FROM favorites WHERE user_id = ?", (uid,))
+    cursor.execute("DELETE FROM notifications WHERE user_id = ?", (uid,))
+    cursor.execute("DELETE FROM user_settings WHERE user_id = ?", (uid,))
+    cursor.execute("DELETE FROM books WHERE owner_id = ?", (uid,))
+    cursor.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+    conn.commit()
+    conn.close()
+    return {"success": True}
+
+@router.post("/reset-password", response_model=AuthResponse)
+def reset_password(data: PasswordResetRequest):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    user = cursor.execute(
+        "SELECT id FROM users WHERE email = ?", (data.email,)
+    ).fetchone()
+
+    if not user:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Bu e-posta ile kayıtlı bir hesap bulunamadı.")
+
+    new_hash = pwd_context.hash(data.new_password)
+    cursor.execute(
+        "UPDATE users SET password_hash = ? WHERE id = ?",
+        (new_hash, user["id"])
+    )
+    conn.commit()
+    conn.close()
+
+    token = create_token(user["id"])
+    return AuthResponse(success=True, token=token)

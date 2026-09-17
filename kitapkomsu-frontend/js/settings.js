@@ -1,6 +1,6 @@
 import { content, toast } from './utils.js';
-
-const SETTINGS_KEY = "kitap-komsu-settings";
+import { fetchSettings, updateSettingsApi, deleteAccountApi } from './api.js';
+import { logout } from './session.js';
 
 const defaultSettings = {
     notifications: {
@@ -20,22 +20,27 @@ const defaultSettings = {
     }
 };
 
-function loadSettings() {
+let settings = JSON.parse(JSON.stringify(defaultSettings));
+
+export async function loadSettingsFromServer() {
     try {
-        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
-        if (!saved) return JSON.parse(JSON.stringify(defaultSettings));
-        return {
-            notifications: { ...defaultSettings.notifications, ...(saved.notifications || {}) },
-            privacy: { ...defaultSettings.privacy, ...(saved.privacy || {}) },
-            account: { ...defaultSettings.account, ...(saved.account || {}) }
-        };
-    } catch {
-        return JSON.parse(JSON.stringify(defaultSettings));
+        settings = await fetchSettings();
+        return settings;
+    } catch (err) {
+        console.error("Ayarlar yüklenemedi:", err);
+        return settings;
     }
 }
 
-let settings = loadSettings();
-function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+const apiFieldMap = {
+    'notif-loan': 'notif_loan_requests',
+    'notif-return': 'notif_return_reminders',
+    'notif-rating': 'notif_ratings',
+    'notif-message': 'notif_messages',
+    'privacy-location': 'privacy_share_location',
+    'privacy-distance': 'privacy_show_distance',
+    'account-digest': 'account_email_digest'
+};
 
 function toggleRow(id, label, checked, description) {
     return `
@@ -123,22 +128,10 @@ export function renderSettings() {
                 </select>
             </div>
         </div>
-
         <div class="pcard">
             <h2 class="section-title"><i data-lucide="user-cog"></i> Hesap Tercihleri</h2>
-            <div class="settings-row">
-                <div class="settings-row-text">
-                    <strong>Dil</strong>
-                    <p>Uygulama dilini seç.</p>
-                </div>
-                <select class="settings-select" id="settings-language">
-                    <option value="tr" ${settings.account.language === 'tr' ? 'selected' : ''}>Türkçe</option>
-                    <option value="en" ${settings.account.language === 'en' ? 'selected' : ''}>English</option>
-                </select>
-            </div>
             ${toggleRow('account-digest', 'E-posta özeti', settings.account.emailDigest, 'Haftalık aktivite özetini e-posta ile al.')}
         </div>
-
         <div class="pcard settings-danger-card">
             <h2 class="section-title" style="color:#9b4a29;"><i data-lucide="alert-triangle"></i> Tehlikeli Bölge</h2>
             <div class="settings-row" style="border-bottom:none;">
@@ -154,30 +147,54 @@ export function renderSettings() {
     if (typeof lucide !== 'undefined') lucide.createIcons();
 
     document.querySelectorAll('[data-settings-toggle]').forEach(input => {
-        input.addEventListener('change', () => {
-            const [group, field] = toggleFieldMap[input.dataset.settingsToggle] || [];
+        input.addEventListener('change', async () => {
+            const toggleId = input.dataset.settingsToggle;
+            const [group, field] = toggleFieldMap[toggleId] || [];
             if (!group) return;
+            const apiField = apiFieldMap[toggleId];
+            const previousValue = settings[group][field];
             settings[group][field] = input.checked;
-            saveSettings();
-            toast('Ayarların kaydedildi.');
+
+            try {
+                if (apiField) await updateSettingsApi({ [apiField]: input.checked });
+                toast('Ayarların kaydedildi.');
+            } catch (err) {
+                settings[group][field] = previousValue;
+                input.checked = previousValue;
+                toast('Ayar kaydedilemedi: ' + err.message);
+            }
         });
     });
 
-    document.getElementById('settings-visibility')?.addEventListener('change', (e) => {
+    document.getElementById('settings-visibility')?.addEventListener('change', async (e) => {
+        const previousValue = settings.privacy.profileVisibility;
         settings.privacy.profileVisibility = e.target.value;
-        saveSettings();
-        toast('Ayarların kaydedildi.');
+        try {
+            await updateSettingsApi({ privacy_profile_visibility: e.target.value });
+            toast('Ayarların kaydedildi.');
+        } catch (err) {
+            settings.privacy.profileVisibility = previousValue;
+            e.target.value = previousValue;
+            toast('Ayar kaydedilemedi: ' + err.message);
+        }
     });
 
-    document.getElementById('settings-language')?.addEventListener('change', (e) => {
-        settings.account.language = e.target.value;
-        saveSettings();
-        toast('Dil tercihi kaydedildi.');
-    });
+    document.getElementById('settings-delete-account')?.addEventListener('click', async () => {
+        if (!confirm('Hesabını silmek istediğine emin misin? Bu işlem geri alınamaz.')) return;
 
-    document.getElementById('settings-delete-account')?.addEventListener('click', () => {
-        if (confirm('Hesabını silmek istediğine emin misin? Bu işlem geri alınamaz.')) {
-            toast('Hesap silme isteği alındı.');
+        const btn = document.getElementById('settings-delete-account');
+        btn.disabled = true;
+        btn.textContent = 'Siliniyor...';
+
+        try {
+            await deleteAccountApi();
+            await logout();
+            toast('Hesabın silindi.');
+            window.location.reload();
+        } catch (err) {
+            toast('Hesap silinemedi: ' + err.message);
+            btn.disabled = false;
+            btn.textContent = 'Hesabı Sil';
         }
     });
 }

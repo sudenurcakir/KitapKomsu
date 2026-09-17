@@ -1,6 +1,6 @@
 import { state, currentUser, saveBooks, categories } from './state.js';
 import { esc, modalRoot, toast } from './utils.js';
-import { createBook, updateBook, createConversation, toggleBookFavorite } from './api.js';
+import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi } from './api.js';
 
 export function bookCard(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
@@ -9,7 +9,7 @@ export function bookCard(book) {
         <div class="cover" style="--cover:${book.color}">
             <span class="available">${statusText}</span>
             ${book.cover
-            ? `<img src="${book.cover}" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">`
+            ? `<img src="${book.cover}" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; padding:0px;">`
             : '📖'}
         </div>
         <div class="book-main">
@@ -152,7 +152,6 @@ export function renderBookModal(book) {
 
         try {
             await createConversation(book.id, note);
-            book.borrowCount = (book.borrowCount || 0) + 1;
             closeModal();
             toast(`${book.owner} adlı kullanıcıya ödünç isteğin gönderildi.`);
 
@@ -287,3 +286,65 @@ export function addModal() {
     });
 }
 export function mapUrl(book) { return `https://www.openstreetmap.org/?mlat=${book.lat}&mlon=${book.lon}#map=16/${book.lat}/${book.lon}`; }
+export function editBookModal(book) {
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kitabını düzenle</span><h2>${esc(book.title)}</h2><form class="form two" id="edit-book-form"><label>Kitabın adı<input required name="title" value="${esc(book.title)}" /></label><label>Yazar<input required name="author" value="${esc(book.author)}" /></label><label>Kategori<select name="category">${categories.slice(1).map(category => `<option ${category === book.category ? 'selected' : ''}>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" value="${esc(book.location)}" /></label><label class="wide">Kısa açıklama<textarea name="description">${esc(book.description || "")}</textarea></label><div class="modal-actions wide"><button type="button" class="button secondary" data-close>Vazgeç</button><button class="button primary">Kaydet</button></div></form></section></div>`;
+
+    document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closeModal));
+
+    document.querySelector("#edit-book-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const submitBtn = event.currentTarget.querySelector(".button.primary");
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Kaydediliyor...";
+
+        const data = Object.fromEntries(new FormData(event.currentTarget));
+
+        try {
+            const updated = await updateBook(book.id, {
+                title: data.title,
+                author: data.author,
+                category: data.category,
+                location: data.location,
+                description: data.description
+            });
+
+            book.title = updated.title;
+            book.author = updated.author;
+            book.category = updated.category;
+            book.location = updated.location;
+            book.description = updated.description;
+
+            closeModal();
+            toast("Kitap güncellendi.");
+            if (state.view === "profile" && typeof window.renderProfile === 'function') {
+                window.renderProfile();
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            }
+        } catch (err) {
+            toast("Kitap güncellenemedi: " + err.message);
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Kaydet";
+        }
+    });
+}
+
+export async function deleteBookConfirm(bookId) {
+    const book = state.books.find(b => b.id === bookId);
+    if (!book) return;
+
+    if (!confirm(`"${book.title}" kitabını silmek istediğine emin misin? Bu işlem geri alınamaz.`)) return;
+
+    try {
+        await deleteBookApi(bookId);
+        const idx = state.books.findIndex(b => b.id === bookId);
+        if (idx !== -1) state.books.splice(idx, 1);
+
+        toast("Kitap silindi.");
+        if (state.view === "profile" && typeof window.renderProfile === 'function') {
+            window.renderProfile();
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+    } catch (err) {
+        toast("Kitap silinemedi: " + err.message);
+    }
+}

@@ -60,3 +60,25 @@ export async function register(data) {
         return { success: false, message: "Sunucuya bağlanılamadı. Backend çalışıyor mu?" };
     }
 }
+
+export async function resetPassword(email, newPassword) {
+    try {
+        const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, new_password: newPassword })
+        });
+
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            return { success: false, message: err.detail || "Şifre sıfırlanamadı." };
+        }
+
+        const data = await res.json();
+        localStorage.setItem(TOKEN_KEY, data.token);
+        localStorage.removeItem(SESSION_KEY);
+        return { success: true };
+    } catch (err) {
+        return { success: false, message: "Sunucuya bağlanılamadı. Backend çalışıyor mu?" };
+    }
+}

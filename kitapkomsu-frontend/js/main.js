@@ -13,7 +13,7 @@ import {
 } from './state.js';
 import { openBadgesModal, computeBadgeContext, badgeIsEarned, badgeCatalog, getBadgeTierInfo, genreIcons, categoryIcons, tierMeta, rarityLabels } from './badges.js';
 import { esc, parseTurkishDate, modalRoot, toast, content } from './utils.js';
-import { bookCard, bookModal, renderBookModal, toggleFavorite, fetchBookCover, addModal, mapUrl } from './bookCard.js';
+import { bookCard, bookModal, renderBookModal, toggleFavorite, fetchBookCover, addModal, mapUrl, editBookModal, deleteBookConfirm } from './bookCard.js';
 import { renderMap } from './mapView.js';
 import {
     timeAgo, clockTime, dateLabel, groupMessagesByDate,
@@ -27,7 +27,7 @@ import {
     activeHubConversationId
 } from './chat.js';
 window.renderConversations = renderConversations;
-import { renderSettings } from './settings.js';
+import { renderSettings, loadSettingsFromServer } from './settings.js';
 import { isLoggedIn, logout } from './session.js';
 import { renderLoginScreen } from './login.js';
 import {
@@ -332,6 +332,12 @@ ${myBooks.length ? myBooks.map(book => `
         <span class="status-pill ${book.isAvailable ? 'green' : 'red'}">
             ${book.isAvailable ? 'Uygun' : 'Ödünçte'}
         </span>
+        <button type="button" class="chat-icon-btn" style="width:32px;height:32px;" title="Düzenle" onclick="event.stopPropagation(); editBookModal(state.books.find(b => b.id === ${book.id}))">
+            <i data-lucide="pencil" style="width:15px;height:15px;margin-right:0;"></i>
+        </button>
+        <button type="button" class="chat-icon-btn" style="width:32px;height:32px;" title="Sil" onclick="event.stopPropagation(); deleteBookConfirm(${book.id})">
+            <i data-lucide="trash-2" style="width:15px;height:15px;margin-right:0;"></i>
+        </button>
         <i data-lucide="chevron-right" class="row-arrow"></i>
     </div>
 </div>
@@ -912,6 +918,7 @@ document.addEventListener("click", async (event) => {
             await loadConversationsFromServer();
             await loadHistoryFromServer();
             await loadNotificationsFromServer();
+            await loadSettingsFromServer();
             renderConversations();
             renderNotifications();
             render();
@@ -946,6 +953,7 @@ async function startApp() {
             await loadConversationsFromServer();
             await loadHistoryFromServer();
             await loadNotificationsFromServer();
+            await loadSettingsFromServer();
             renderConversations();
             renderNotifications();
             render();
@@ -956,6 +964,7 @@ async function startApp() {
         await loadConversationsFromServer();
         await loadHistoryFromServer();
         await loadNotificationsFromServer();
+        await loadSettingsFromServer();
         renderConversations();
         renderNotifications();
         render();
@@ -993,6 +1002,8 @@ function scrollToSection(id) {
 }
 window.closeModal = closeModal;
 window.bookModal = bookModal;
+window.editBookModal = editBookModal;
+window.deleteBookConfirm = deleteBookConfirm;
 window.toggleFavorite = toggleFavorite;
 window.openEditProfileModal = openEditProfileModal;
 window.loanDetailModal = loanDetailModal;

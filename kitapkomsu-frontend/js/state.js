@@ -125,7 +125,7 @@ export async function loadConversationsFromServer() {
                 status: c.status,
                 lastMessage: c.last_message,
                 timestamp: c.updated_at,
-                unreadCount: 0 // TODO(backend): okunmamış mesaj sayısı backend'de henüz yok
+                unreadCount: c.unread_count || 0
             };
         });
         return conversations;
@@ -286,7 +286,7 @@ export async function loadNotificationsFromServer() {
             actor: n.actor_name,
             initials: n.initials,
             message: n.message,
-            createdAt: new Date(n.created_at.replace(' ', 'T') + 'Z').getTime(),
+            createdAt: n.created_at,
             read: n.read,
             relatedBookId: n.related_book_id,
             relatedConversationId: n.related_conversation_id

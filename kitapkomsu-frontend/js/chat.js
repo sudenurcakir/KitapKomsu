@@ -10,7 +10,8 @@ import {
     startReturn as apiStartReturn,
     completeReturn as apiCompleteReturn,
     rateConversation as apiRateConversation,
-    hideConversation as apiHideConversation
+    hideConversation as apiHideConversation,
+    markConversationReadApi
 } from './api.js';
 import { esc, toast, modalRoot, content } from './utils.js';
 import { bookModal, mapUrl } from './bookCard.js';
@@ -517,6 +518,12 @@ export async function openChatModal(conversationId) {
         toast("Mesajlar yüklenemedi: " + err.message);
     }
     conv.messages = normalizeMessages(rawMessages);
+
+    if (conv.unreadCount > 0) {
+        conv.unreadCount = 0;
+        markConversationReadApi(conversationId).catch(err => console.error("Okundu işaretlenemedi:", err));
+        renderConversations();
+    }
     const messages = conv.messages;
     const statusInfo = conversationStatusLabels[conv.status] || conversationStatusLabels.pending;
 
@@ -765,6 +772,11 @@ export async function renderMessagesHub() {
         } catch (err) {
             console.error("Mesajlar yüklenemedi:", err);
             activeConv.messages = [];
+        }
+
+        if (activeConv.unreadCount > 0) {
+            activeConv.unreadCount = 0;
+            markConversationReadApi(activeConv.id).catch(err => console.error("Okundu işaretlenemedi:", err));
         }
     }
 

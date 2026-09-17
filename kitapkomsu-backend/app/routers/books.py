@@ -127,6 +127,15 @@ def get_book(book_id: int, current_user: dict | None = Depends(get_current_user_
 from app.models.schemas import BookCreate, BookOut, BookUpdate  # üstteki import satırını güncelle
 
 
+# view_count dışındaki tüm alanlar sadece kitabın sahibi tarafından değiştirilebilir.
+# view_count herkese açık bırakılıyor çünkü kitabı görüntüleyen herkes sayaç artırabilmeli.
+OWNER_ONLY_FIELDS = {
+    "title", "author", "category", "location", "lat", "lon",
+    "description", "color", "cover", "is_available",
+    "favorite_count", "borrow_count",
+}
+
+
 @router.patch("/{book_id}", response_model=BookOut)
 def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get_current_user)):
     conn = get_connection()
@@ -142,6 +151,10 @@ def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get
     if not updates:
         conn.close()
         raise HTTPException(status_code=400, detail="Güncellenecek alan gönderilmedi.")
+
+    if existing["owner_id"] != current_user["id"] and OWNER_ONLY_FIELDS.intersection(updates.keys()):
+        conn.close()
+        raise HTTPException(status_code=403, detail="Bu kitabı değiştirme yetkin yok.")
 
     set_clause = ", ".join(f"{key} = ?" for key in updates.keys())
     values = list(updates.values()) + [book_id]
@@ -207,3 +220,34 @@ def toggle_favorite(book_id: int, current_user: dict = Depends(get_current_user)
 
     favorited_ids = {book_id} if now_favorited else set()
     return row_to_book_out(row, favorited_ids)
+
+@router.delete("/{book_id}")
+def delete_book(book_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    existing = cursor.execute("SELECT * FROM books WHERE id = ?", (book_id,)).fetchone()
+    if not existing:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
+
+    if existing["owner_id"] != current_user["id"]:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Bu kitabı silme yetkin yok.")
+
+    existing_conversation = cursor.execute(
+        "SELECT id FROM conversations WHERE book_id = ?", (book_id,)
+    ).fetchone()
+    if existing_conversation:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="Bu kitapla ilgili ödünç geçmişi olduğu için silinemiyor."
+        )
+
+    cursor.execute("DELETE FROM favorites WHERE book_id = ?", (book_id,))
+    cursor.execute("DELETE FROM books WHERE id = ?", (book_id,))
+    conn.commit()
+    conn.close()
+
+    return {"success": True}

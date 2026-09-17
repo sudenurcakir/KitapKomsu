@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS conversations (
     hidden_by_owner INTEGER DEFAULT 0,
     hidden_by_requester INTEGER DEFAULT 0,
     created_at INTEGER DEFAULT (strftime('%s','now') * 1000),
-    updated_at INTEGER DEFAULT (strftime('%s','now') * 1000)
+    updated_at INTEGER DEFAULT (strftime('%s','now') * 1000),
+        unread_owner INTEGER DEFAULT 0,
+    unread_requester INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,4 +71,16 @@ CREATE TABLE IF NOT EXISTS messages (
     text TEXT,
     extra_data TEXT,
     created_at INTEGER DEFAULT (strftime('%s','now') * 1000)
+);
+CREATE TABLE IF NOT EXISTS user_settings (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+    notif_loan_requests INTEGER DEFAULT 1,
+    notif_return_reminders INTEGER DEFAULT 1,
+    notif_ratings INTEGER DEFAULT 1,
+    notif_messages INTEGER DEFAULT 1,
+    privacy_share_location INTEGER DEFAULT 1,
+    privacy_show_distance INTEGER DEFAULT 1,
+    privacy_profile_visibility TEXT DEFAULT 'everyone',
+    account_language TEXT DEFAULT 'tr',
+    account_email_digest INTEGER DEFAULT 0
 );

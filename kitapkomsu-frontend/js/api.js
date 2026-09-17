@@ -166,3 +166,38 @@ export async function clearNotificationsApi() {
         method: "POST"
     });
 }
+
+// ---- Settings ----
+
+export async function fetchSettings() {
+    return apiFetch("/api/settings");
+}
+
+export async function updateSettingsApi(updates) {
+    return apiFetch("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify(updates)
+    });
+}
+
+export async function deleteAccountApi() {
+    return apiFetch("/api/auth/me", {
+        method: "DELETE"
+    });
+}
+export async function resetPasswordApi(email, newPassword) {
+    return apiFetch("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ email, new_password: newPassword })
+    });
+}
+export async function deleteBookApi(bookId) {
+    return apiFetch(`/api/books/${bookId}`, {
+        method: "DELETE"
+    });
+}
+export async function markConversationReadApi(conversationId) {
+    return apiFetch(`/api/conversations/${conversationId}/mark-read`, {
+        method: "POST"
+    });
+}

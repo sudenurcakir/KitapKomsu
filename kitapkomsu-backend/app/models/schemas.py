@@ -62,6 +62,15 @@ class BookOut(BaseModel):
 
 class BookUpdate(BaseModel):
     # Hepsi opsiyonel — sadece gönderilen alanlar güncellenecek
+    title: str | None = None
+    author: str | None = None
+    category: str | None = None
+    location: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    description: str | None = None
+    color: str | None = None
+    cover: str | None = None
     is_available: bool | None = None
     is_favorite: bool | None = None
     view_count: int | None = None
@@ -115,6 +124,7 @@ class ConversationOut(BaseModel):
     requester_name: str
     status: str
     last_message: str | None
+    unread_count: int = 0
     created_at: int
     updated_at: int
 
@@ -168,3 +178,7 @@ class NotificationOut(BaseModel):
     related_book_id: int | None
     read: bool
     created_at: int
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+    new_password: str

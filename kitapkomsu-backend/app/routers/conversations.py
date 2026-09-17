@@ -16,7 +16,25 @@ def compute_initials(name: str) -> str:
     return "".join(w[0] for w in name.split() if w)[:2].upper() if name else "?"
 
 
+NOTIF_TYPE_SETTING_MAP = {
+    "loan_request": "notif_loan_requests",
+    "delivery_today": "notif_return_reminders",
+    "delivery_soon": "notif_return_reminders",
+    "rating": "notif_ratings",
+    "status": "notif_messages",
+}
+
+
 def add_notification(cursor, user_id, actor_name, message, notif_type, conversation_id=None, book_id=None):
+    setting_column = NOTIF_TYPE_SETTING_MAP.get(notif_type)
+    if setting_column:
+        settings_row = cursor.execute(
+            f"SELECT {setting_column} FROM user_settings WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        # user_settings satırı yoksa (hiç ayar kaydedilmemişse) varsayılan olarak bildirim gönderilir
+        if settings_row is not None and settings_row[setting_column] == 0:
+            return
+
     cursor.execute(
         """
         INSERT INTO notifications (user_id, actor_name, initials, message, type, related_conversation_id, related_book_id)
@@ -26,9 +44,11 @@ def add_notification(cursor, user_id, actor_name, message, notif_type, conversat
     )
 
 
-def notify_conversation_participants(cursor, conversation_id, owner_id, owner_name, requester_id, requester_name, owner_message, requester_message, notif_type, book_id=None):
-    add_notification(cursor, owner_id, requester_name, owner_message, notif_type, conversation_id, book_id)
-    add_notification(cursor, requester_id, owner_name, requester_message, notif_type, conversation_id, book_id)
+def notify_conversation_participants(cursor, conversation_id, owner_id, owner_name, requester_id, requester_name, owner_message, requester_message, notif_type, book_id=None, actor_id=None):
+    if actor_id != owner_id:
+        add_notification(cursor, owner_id, requester_name, owner_message, notif_type, conversation_id, book_id)
+    if actor_id != requester_id:
+        add_notification(cursor, requester_id, owner_name, requester_message, notif_type, conversation_id, book_id)
 
 
 def get_participant_names(cursor, conv):
@@ -102,7 +122,14 @@ def generate_delivery_reminders(cursor, user_id):
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
 
-def row_to_conversation(row) -> dict:
+def row_to_conversation(row, current_user_id=None) -> dict:
+    unread_count = 0
+    if current_user_id is not None:
+        if current_user_id == row["owner_id"]:
+            unread_count = row["unread_owner"] or 0
+        elif current_user_id == row["requester_id"]:
+            unread_count = row["unread_requester"] or 0
+
     return {
         "id": row["id"],
         "book_id": row["book_id"],
@@ -113,6 +140,7 @@ def row_to_conversation(row) -> dict:
         "requester_name": row["requester_name"],
         "status": row["status"],
         "last_message": row["last_message"],
+        "unread_count": unread_count,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -158,7 +186,7 @@ def list_my_conversations(current_user: dict = Depends(get_current_user)):
         (current_user["id"], current_user["id"]),
     ).fetchall()
     conn.close()
-    return [row_to_conversation(r) for r in rows]
+    return [row_to_conversation(r, current_user["id"]) for r in rows]
 
 @router.get("/history", response_model=ConversationHistoryOut)
 def get_conversation_history(current_user: dict = Depends(get_current_user)):
@@ -286,7 +314,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
         book["owner_id"], owner_name, current_user["id"], current_user["name"],
         owner_message=f"'{book['title']}' kitabını ödünç istedi.",
         requester_message=f"'{book['title']}' için ödünç isteğin gönderildi.",
-        notif_type="loan_request", book_id=data.book_id,
+        notif_type="loan_request", book_id=data.book_id, actor_id=current_user["id"],
     )
 
     conn.commit()
@@ -338,10 +366,18 @@ def send_message(conversation_id: int, data: MessageCreate, current_user: dict =
         """,
         (conversation_id, current_user["id"], data.text),
     )
-    cursor.execute(
-        "UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?",
-        (conversation_id,),
-    )
+
+    if current_user["id"] == conv["owner_id"]:
+        cursor.execute(
+            "UPDATE conversations SET updated_at = strftime('%s','now') * 1000, unread_requester = unread_requester + 1 WHERE id = ?",
+            (conversation_id,),
+        )
+    else:
+        cursor.execute(
+            "UPDATE conversations SET updated_at = strftime('%s','now') * 1000, unread_owner = unread_owner + 1 WHERE id = ?",
+            (conversation_id,),
+        )
+
     conn.commit()
     new_msg_id = cursor.lastrowid
 
@@ -392,12 +428,15 @@ def accept_request(conversation_id: int, current_user: dict = Depends(get_curren
     add_system_message(cursor, conversation_id, "İstek kabul edildi.")
     add_system_message(cursor, conversation_id, "📅 Teslim tarihi belirle", "prompt", {"action": "set_delivery_date"})
 
+    if conv["book_id"]:
+        cursor.execute("UPDATE books SET borrow_count = borrow_count + 1 WHERE id = ?", (conv["book_id"],))
+
     owner_name, requester_name, book_title = get_participant_names(cursor, conv)
     notify_conversation_participants(
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
         owner_message=f"'{book_title}' isteğini kabul ettin.",
         requester_message=f"'{book_title}' isteğin kabul edildi.",
-        notif_type="status", book_id=conv["book_id"],
+        notif_type="status", book_id=conv["book_id"], actor_id=current_user["id"],
     )
     conn.commit()
 
@@ -427,7 +466,7 @@ def reject_request(conversation_id: int, current_user: dict = Depends(get_curren
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
         owner_message=f"'{book_title}' isteğini reddettin.",
         requester_message=f"'{book_title}' isteğin reddedildi.",
-        notif_type="status", book_id=conv["book_id"],
+        notif_type="status", book_id=conv["book_id"], actor_id=current_user["id"],
     )
     conn.commit()
 
@@ -471,7 +510,7 @@ def set_delivery_date(conversation_id: int, data: DeliveryDateCreate, current_us
     msg = f"'{book_title}' için teslim tarihi belirlendi: {data.date_label}"
     notify_conversation_participants(
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
-        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"], actor_id=current_user["id"],
     )
     conn.commit()
 
@@ -531,7 +570,7 @@ def mark_delivered(conversation_id: int, current_user: dict = Depends(get_curren
     msg = f"'{book_title}' teslim edildi olarak işaretlendi."
     notify_conversation_participants(
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
-        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],actor_id=current_user["id"]
     )
     conn.commit()
 
@@ -558,7 +597,7 @@ def start_return(conversation_id: int, current_user: dict = Depends(get_current_
     msg = f"'{book_title}' için iade süreci başladı."
     notify_conversation_participants(
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
-        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],actor_id=current_user["id"]
     )
     conn.commit()
 
@@ -585,7 +624,7 @@ def complete_return(conversation_id: int, current_user: dict = Depends(get_curre
     msg = f"'{book_title}' işlemi tamamlandı."
     notify_conversation_participants(
         cursor, conversation_id, conv["owner_id"], owner_name, conv["requester_id"], requester_name,
-        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],
+        owner_message=msg, requester_message=msg, notif_type="status", book_id=conv["book_id"],actor_id=current_user["id"]
     )
     conn.commit()
 
@@ -628,3 +667,19 @@ def rate_person(conversation_id: int, data: RatingCreate, current_user: dict = D
     row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
     conn.close()
     return row_to_message(row)
+
+@router.post("/{conversation_id}/mark-read")
+def mark_read(conversation_id: int, current_user: dict = Depends(get_current_user)):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
+
+    if current_user["id"] == conv["owner_id"]:
+        cursor.execute("UPDATE conversations SET unread_owner = 0 WHERE id = ?", (conversation_id,))
+    else:
+        cursor.execute("UPDATE conversations SET unread_requester = 0 WHERE id = ?", (conversation_id,))
+
+    conn.commit()
+    conn.close()
+    return {"success": True}
