@@ -1,44 +1,50 @@
-# 📚 KitapKomşu
-
+📚 KitapKomşu
 KitapKomşu, kullanıcıların kitaplarını paylaşabildiği, yeni kitaplar keşfedebildiği ve diğer kullanıcılarla etkileşim kurabildiği web tabanlı bir kitap paylaşım platformudur.
 
-## 🚀 Proje Özellikleri
+🚀 Proje Özellikleri
 
-- 📚 Kitap ekleme ve paylaşma
-- 🔎 Kitap keşfetme
-- ❤️ Favorilere kitap ekleme
-- 💬 Kullanıcılar arası mesajlaşma
-- 🔔 Bildirim sistemi
-- 👤 Kullanıcı hesabı ve profil yönetimi
-- 🗺️ Harita tabanlı özellikler
-- 🏅 Rozet sistemi
-- 🔐 Kullanıcı doğrulama ve oturum yönetimi
+* 📚 Kitap ekleme, düzenleme, silme ve paylaşma
+* 🔎 Kitap keşfetme ve arama
+* ❤️ Favorilere kitap ekleme
+* 💬 Kullanıcılar arası gerçek zamanlı mesajlaşma, okunmamış mesaj takibi
+* 🔔 Bildirim sistemi (kullanıcı tercihlerine göre özelleştirilebilir)
+* 👤 Kullanıcı hesabı ve profil yönetimi, hesap silme
+* 🗺️ Harita tabanlı özellikler (konum paylaşımı, yol tarifi)
+* 🏅 Rozet sistemi
+* 🔐 Kullanıcı kaydı, girişi, şifre sıfırlama ve oturum yönetimi
 
-## 🛠️ Kullanılan Teknolojiler
+🛠️ Kullanılan Teknolojiler
 
-### Frontend
-- HTML
-- CSS
-- JavaScript
+Frontend
+* HTML
+* CSS
+* JavaScript (vanilla, ES6 modülleri)
 
-### Backend
-- Python
-- SQLite
+Backend
+* Python
+* FastAPI
+* PostgreSQL (Railway üzerinde host ediliyor)
 
-## 📁 Proje Yapısı
+📁 Proje Yapısı
 
-```text
+```
 KitapKomsu/
 │
 ├── kitapkomsu-frontend/
 │   ├── js/
+│   ├── img/
 │   ├── index.html
 │   └── style.css
 │
 ├── kitapkomsu-backend/
 │   ├── app/
-│   ├── main.py
+│   │   ├── db/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routers/
+│   │   └── main.py
 │   └── requirements.txt
 │
 ├── .gitignore
 └── README.md
+```
