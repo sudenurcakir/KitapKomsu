@@ -32,7 +32,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
     conn = get_connection()
     user = conn.execute(
-        "SELECT id, name, email, avatar_seed FROM users WHERE id = ?", (user_id,)
+        "SELECT id, name, email, avatar_seed FROM users WHERE id = %s", (user_id,)
     ).fetchone()
     conn.close()
 
@@ -66,7 +66,7 @@ def get_current_user_optional(credentials: HTTPAuthorizationCredentials | None =
 
     conn = get_connection()
     user = conn.execute(
-        "SELECT id, name, email, avatar_seed FROM users WHERE id = ?", (user_id,)
+        "SELECT id, name, email, avatar_seed FROM users WHERE id = %s", (user_id,)
     ).fetchone()
     conn.close()
 

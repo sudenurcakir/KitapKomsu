@@ -31,7 +31,7 @@ def list_notifications(current_user: dict = Depends(get_current_user)):
     conn.commit()
 
     rows = cursor.execute(
-        "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC",
+        "SELECT * FROM notifications WHERE user_id = %s ORDER BY created_at DESC",
         (current_user["id"],),
     ).fetchall()
     conn.close()
@@ -43,15 +43,15 @@ def mark_notification_read(notification_id: int, current_user: dict = Depends(ge
     conn = get_connection()
     cursor = conn.cursor()
 
-    row = cursor.execute("SELECT * FROM notifications WHERE id = ?", (notification_id,)).fetchone()
+    row = cursor.execute("SELECT * FROM notifications WHERE id = %s", (notification_id,)).fetchone()
     if not row or row["user_id"] != current_user["id"]:
         conn.close()
         raise HTTPException(status_code=404, detail="Bildirim bulunamadı.")
 
-    cursor.execute("UPDATE notifications SET read = 1 WHERE id = ?", (notification_id,))
+    cursor.execute("UPDATE notifications SET read = 1 WHERE id = %s", (notification_id,))
     conn.commit()
 
-    row = cursor.execute("SELECT * FROM notifications WHERE id = ?", (notification_id,)).fetchone()
+    row = cursor.execute("SELECT * FROM notifications WHERE id = %s", (notification_id,)).fetchone()
     conn.close()
     return row_to_notification(row)
 
@@ -61,12 +61,12 @@ def delete_notification(notification_id: int, current_user: dict = Depends(get_c
     conn = get_connection()
     cursor = conn.cursor()
 
-    row = cursor.execute("SELECT * FROM notifications WHERE id = ?", (notification_id,)).fetchone()
+    row = cursor.execute("SELECT * FROM notifications WHERE id = %s", (notification_id,)).fetchone()
     if not row or row["user_id"] != current_user["id"]:
         conn.close()
         raise HTTPException(status_code=404, detail="Bildirim bulunamadı.")
 
-    cursor.execute("DELETE FROM notifications WHERE id = ?", (notification_id,))
+    cursor.execute("DELETE FROM notifications WHERE id = %s", (notification_id,))
     conn.commit()
     conn.close()
     return {"success": True}
@@ -75,7 +75,7 @@ def delete_notification(notification_id: int, current_user: dict = Depends(get_c
 @router.post("/clear")
 def clear_notifications(current_user: dict = Depends(get_current_user)):
     conn = get_connection()
-    conn.execute("DELETE FROM notifications WHERE user_id = ?", (current_user["id"],))
+    conn.execute("DELETE FROM notifications WHERE user_id = %s", (current_user["id"],))
     conn.commit()
     conn.close()
     return {"success": True}

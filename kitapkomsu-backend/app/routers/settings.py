@@ -44,12 +44,12 @@ def row_to_settings(row) -> dict:
 def get_settings(current_user: dict = Depends(get_current_user)):
     conn = get_connection()
     cursor = conn.cursor()
-    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = ?", (current_user["id"],)).fetchone()
+    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = %s", (current_user["id"],)).fetchone()
 
     if not row:
-        cursor.execute("INSERT INTO user_settings (user_id) VALUES (?)", (current_user["id"],))
+        cursor.execute("INSERT INTO user_settings (user_id) VALUES (%s)", (current_user["id"],))
         conn.commit()
-        row = cursor.execute("SELECT * FROM user_settings WHERE user_id = ?", (current_user["id"],)).fetchone()
+        row = cursor.execute("SELECT * FROM user_settings WHERE user_id = %s", (current_user["id"],)).fetchone()
 
     conn.close()
     return row_to_settings(row)
@@ -60,9 +60,9 @@ def update_settings(data: SettingsUpdate, current_user: dict = Depends(get_curre
     conn = get_connection()
     cursor = conn.cursor()
 
-    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = ?", (current_user["id"],)).fetchone()
+    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = %s", (current_user["id"],)).fetchone()
     if not row:
-        cursor.execute("INSERT INTO user_settings (user_id) VALUES (?)", (current_user["id"],))
+        cursor.execute("INSERT INTO user_settings (user_id) VALUES (%s)", (current_user["id"],))
         conn.commit()
 
     updates = data.dict(exclude_unset=True)
@@ -71,11 +71,11 @@ def update_settings(data: SettingsUpdate, current_user: dict = Depends(get_curre
             if isinstance(value, bool):
                 updates[key] = 1 if value else 0
 
-        set_clause = ", ".join(f"{key} = ?" for key in updates.keys())
+        set_clause = ", ".join(f"{key} = %s" for key in updates.keys())
         values = list(updates.values()) + [current_user["id"]]
-        cursor.execute(f"UPDATE user_settings SET {set_clause} WHERE user_id = ?", values)
+        cursor.execute(f"UPDATE user_settings SET {set_clause} WHERE user_id = %s", values)
         conn.commit()
 
-    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = ?", (current_user["id"],)).fetchone()
+    row = cursor.execute("SELECT * FROM user_settings WHERE user_id = %s", (current_user["id"],)).fetchone()
     conn.close()
     return row_to_settings(row)

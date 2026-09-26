@@ -2931,3 +2931,58 @@ footer {
 .chat-menu-dropdown button i { width: 15px; height: 15px; margin-right: 0; color: var(--muted); }
 .chat-menu-danger { color: #9b4a29 !important; }
 .chat-menu-danger i { color: #9b4a29 !important; }
+
+@media (max-width: 760px) {
+    .top-nav {
+        position: relative;
+        padding-right: 0;
+        min-width: 0;
+    }
+    .nav-links {
+        flex-wrap: nowrap;
+        white-space: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 18px;
+        padding-right: 32px;
+        min-width: 0;
+        mask-image: linear-gradient(to right, black calc(100% - 32px), transparent 100%);
+        -webkit-mask-image: linear-gradient(to right, black calc(100% - 32px), transparent 100%);
+    }
+    .nav-links::-webkit-scrollbar {
+        display: none;
+    }
+    .nav-item {
+        font-size: .82rem;
+        flex-shrink: 0;
+    }
+
+    .item-row {
+        padding: 11px 4px;
+        gap: 6px;
+    }
+    .item-row .status-pill {
+        font-size: .68rem;
+        padding: 4px 8px;
+        white-space: nowrap;
+    }
+    .item-row .row-cover {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+    }
+
+    .stats-grid {
+        gap: 8px;
+    }
+    .stat-card {
+        padding: 10px 6px;
+    }
+    .stat-card strong {
+        font-size: 1.1rem;
+    }
+    .stat-card span {
+        font-size: .62rem;
+    }
+}

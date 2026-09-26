@@ -33,7 +33,7 @@ def register(data: RegisterRequest):
     cursor = conn.cursor()
 
     existing = cursor.execute(
-        "SELECT id FROM users WHERE email = ?", (data.email,)
+        "SELECT id FROM users WHERE email = %s", (data.email,)
     ).fetchone()
 
     if existing:
@@ -43,16 +43,15 @@ def register(data: RegisterRequest):
     password_hash = pwd_context.hash(data.password)
     avatar_seed = "".join(part[0] for part in data.name.split() if part)[:2].upper()
 
-    cursor.execute(
+    new_user_id = cursor.execute(
         """
         INSERT INTO users (name, email, password_hash, avatar_seed)
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s)
+        RETURNING id
         """,
         (data.name, data.email, password_hash, avatar_seed),
-    )
+    ).fetchone()["id"]
     conn.commit()
-
-    new_user_id = cursor.lastrowid
     conn.close()
 
     token = create_token(new_user_id)
@@ -65,7 +64,7 @@ def login(data: LoginRequest):
     cursor = conn.cursor()
 
     user = cursor.execute(
-        "SELECT id, password_hash FROM users WHERE email = ?", (data.email,)
+        "SELECT id, password_hash FROM users WHERE email = %s", (data.email,)
     ).fetchone()
     conn.close()
 
@@ -92,7 +91,7 @@ def row_to_profile(row) -> dict:
 @router.get("/me", response_model=UserProfileOut)
 def get_me(current_user: dict = Depends(get_current_user)):
     conn = get_connection()
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (current_user["id"],)).fetchone()
+    row = conn.execute("SELECT * FROM users WHERE id = %s", (current_user["id"],)).fetchone()
     conn.close()
     return row_to_profile(row)
 
@@ -115,13 +114,13 @@ def update_me(data: UserProfileUpdate, current_user: dict = Depends(get_current_
     if "name" in updates:
         updates["avatar_seed"] = "".join(part[0] for part in updates["name"].split() if part)[:2].upper()
 
-    set_clause = ", ".join(f"{key} = ?" for key in updates.keys())
+    set_clause = ", ".join(f"{key} = %s" for key in updates.keys())
     values = list(updates.values()) + [current_user["id"]]
 
-    cursor.execute(f"UPDATE users SET {set_clause} WHERE id = ?", values)
+    cursor.execute(f"UPDATE users SET {set_clause} WHERE id = %s", values)
     conn.commit()
 
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (current_user["id"],)).fetchone()
+    row = conn.execute("SELECT * FROM users WHERE id = %s", (current_user["id"],)).fetchone()
     conn.close()
 
     return row_to_profile(row)
@@ -132,21 +131,21 @@ def delete_me(current_user: dict = Depends(get_current_user)):
     uid = current_user["id"]
 
     conv_rows = cursor.execute(
-        "SELECT id FROM conversations WHERE owner_id = ? OR requester_id = ?", (uid, uid)
+        "SELECT id FROM conversations WHERE owner_id = %s OR requester_id = %s", (uid, uid)
     ).fetchall()
     conv_ids = [r["id"] for r in conv_rows]
 
     if conv_ids:
-        placeholders = ",".join("?" for _ in conv_ids)
+        placeholders = ",".join("%s" for _ in conv_ids)
         cursor.execute(f"DELETE FROM messages WHERE conversation_id IN ({placeholders})", conv_ids)
         cursor.execute(f"DELETE FROM conversations WHERE id IN ({placeholders})", conv_ids)
 
-    cursor.execute("DELETE FROM messages WHERE sender_id = ?", (uid,))
-    cursor.execute("DELETE FROM favorites WHERE user_id = ?", (uid,))
-    cursor.execute("DELETE FROM notifications WHERE user_id = ?", (uid,))
-    cursor.execute("DELETE FROM user_settings WHERE user_id = ?", (uid,))
-    cursor.execute("DELETE FROM books WHERE owner_id = ?", (uid,))
-    cursor.execute("DELETE FROM users WHERE id = ?", (uid,))
+    cursor.execute("DELETE FROM messages WHERE sender_id = %s", (uid,))
+    cursor.execute("DELETE FROM favorites WHERE user_id = %s", (uid,))
+    cursor.execute("DELETE FROM notifications WHERE user_id = %s", (uid,))
+    cursor.execute("DELETE FROM user_settings WHERE user_id = %s", (uid,))
+    cursor.execute("DELETE FROM books WHERE owner_id = %s", (uid,))
+    cursor.execute("DELETE FROM users WHERE id = %s", (uid,))
 
     conn.commit()
     conn.close()
@@ -158,7 +157,7 @@ def reset_password(data: PasswordResetRequest):
     cursor = conn.cursor()
 
     user = cursor.execute(
-        "SELECT id FROM users WHERE email = ?", (data.email,)
+        "SELECT id FROM users WHERE email = %s", (data.email,)
     ).fetchone()
 
     if not user:
@@ -167,7 +166,7 @@ def reset_password(data: PasswordResetRequest):
 
     new_hash = pwd_context.hash(data.new_password)
     cursor.execute(
-        "UPDATE users SET password_hash = ? WHERE id = ?",
+        "UPDATE users SET password_hash = %s WHERE id = %s",
         (new_hash, user["id"])
     )
     conn.commit()

@@ -29,7 +29,7 @@ def add_notification(cursor, user_id, actor_name, message, notif_type, conversat
     setting_column = NOTIF_TYPE_SETTING_MAP.get(notif_type)
     if setting_column:
         settings_row = cursor.execute(
-            f"SELECT {setting_column} FROM user_settings WHERE user_id = ?", (user_id,)
+            f"SELECT {setting_column} FROM user_settings WHERE user_id = %s", (user_id,)
         ).fetchone()
         # user_settings satırı yoksa (hiç ayar kaydedilmemişse) varsayılan olarak bildirim gönderilir
         if settings_row is not None and settings_row[setting_column] == 0:
@@ -38,7 +38,7 @@ def add_notification(cursor, user_id, actor_name, message, notif_type, conversat
     cursor.execute(
         """
         INSERT INTO notifications (user_id, actor_name, initials, message, type, related_conversation_id, related_book_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         """,
         (user_id, actor_name, compute_initials(actor_name), message, notif_type, conversation_id, book_id),
     )
@@ -85,12 +85,12 @@ def generate_delivery_reminders(cursor, user_id):
     today_start_ms = int(datetime.combine(today, datetime.min.time()).timestamp() * 1000)
 
     rows = cursor.execute(
-        "SELECT * FROM conversations WHERE owner_id = ? AND status = 'planned'", (user_id,)
+        "SELECT * FROM conversations WHERE owner_id = %s AND status = 'planned'", (user_id,)
     ).fetchall()
 
     for conv in rows:
         msg = cursor.execute(
-            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
+            "SELECT extra_data FROM messages WHERE conversation_id = %s AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
             (conv["id"],),
         ).fetchone()
         if not msg or not msg["extra_data"]:
@@ -107,13 +107,13 @@ def generate_delivery_reminders(cursor, user_id):
         reminder_type = "delivery_today" if days_left == 0 else "delivery_soon"
 
         already_sent = cursor.execute(
-            "SELECT id FROM notifications WHERE related_conversation_id = ? AND type = ? AND created_at >= ?",
+            "SELECT id FROM notifications WHERE related_conversation_id = %s AND type = %s AND created_at >= %s",
             (conv["id"], reminder_type, today_start_ms),
         ).fetchone()
         if already_sent:
             continue
 
-        book_row = cursor.execute("SELECT title FROM books WHERE id = ?", (conv["book_id"],)).fetchone()
+        book_row = cursor.execute("SELECT title FROM books WHERE id = %s", (conv["book_id"],)).fetchone()
         book_title = book_row["title"] if book_row else "kitap"
         message = "Bugün teslim etmen gerekiyor." if days_left == 0 else "Teslim etmene 2 gün kaldı."
 
@@ -179,8 +179,8 @@ def list_my_conversations(current_user: dict = Depends(get_current_user)):
     conn = get_connection()
     rows = conn.execute(
         CONVERSATION_LIST_QUERY + """
-        WHERE (c.owner_id = ? AND c.hidden_by_owner = 0)
-           OR (c.requester_id = ? AND c.hidden_by_requester = 0)
+        WHERE (c.owner_id = %s AND c.hidden_by_owner = 0)
+           OR (c.requester_id = %s AND c.hidden_by_requester = 0)
         ORDER BY c.updated_at DESC
         """,
         (current_user["id"], current_user["id"]),
@@ -196,7 +196,7 @@ def get_conversation_history(current_user: dict = Depends(get_current_user)):
 
     def get_delivery_label(conv_id):
         msg = cursor.execute(
-            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
+            "SELECT extra_data FROM messages WHERE conversation_id = %s AND type = 'delivery_date' ORDER BY id DESC LIMIT 1",
             (conv_id,),
         ).fetchone()
         if msg and msg["extra_data"]:
@@ -205,7 +205,7 @@ def get_conversation_history(current_user: dict = Depends(get_current_user)):
 
     def get_rating(conv_id, rater_id):
         msg = cursor.execute(
-            "SELECT extra_data FROM messages WHERE conversation_id = ? AND type = 'rating' AND sender_id = ? ORDER BY id DESC LIMIT 1",
+            "SELECT extra_data FROM messages WHERE conversation_id = %s AND type = 'rating' AND sender_id = %s ORDER BY id DESC LIMIT 1",
             (conv_id, rater_id),
         ).fetchone()
         if msg and msg["extra_data"]:
@@ -213,7 +213,7 @@ def get_conversation_history(current_user: dict = Depends(get_current_user)):
         return None
 
     given_rows = cursor.execute(
-        CONVERSATION_LIST_QUERY + " WHERE c.owner_id = ? AND c.status = 'completed' ORDER BY c.updated_at DESC",
+        CONVERSATION_LIST_QUERY + " WHERE c.owner_id = %s AND c.status = 'completed' ORDER BY c.updated_at DESC",
         (current_user["id"],),
     ).fetchall()
 
@@ -231,7 +231,7 @@ def get_conversation_history(current_user: dict = Depends(get_current_user)):
         })
 
     borrowed_rows = cursor.execute(
-        CONVERSATION_LIST_QUERY + " WHERE c.requester_id = ? AND c.status = 'completed' ORDER BY c.updated_at DESC",
+        CONVERSATION_LIST_QUERY + " WHERE c.requester_id = %s AND c.status = 'completed' ORDER BY c.updated_at DESC",
         (current_user["id"],),
     ).fetchall()
 
@@ -239,7 +239,7 @@ def get_conversation_history(current_user: dict = Depends(get_current_user)):
     for row in borrowed_rows:
         book_row = None
         if row["book_id"]:
-            book_row = cursor.execute("SELECT author, color FROM books WHERE id = ?", (row["book_id"],)).fetchone()
+            book_row = cursor.execute("SELECT author, color FROM books WHERE id = %s", (row["book_id"],)).fetchone()
 
         borrowed.append({
             "id": row["id"],
@@ -263,7 +263,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
     conn = get_connection()
     cursor = conn.cursor()
 
-    book = cursor.execute("SELECT * FROM books WHERE id = ?", (data.book_id,)).fetchone()
+    book = cursor.execute("SELECT * FROM books WHERE id = %s", (data.book_id,)).fetchone()
     if not book:
         conn.close()
         raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
@@ -275,7 +275,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
     existing = cursor.execute(
         """
         SELECT id FROM conversations
-        WHERE book_id = ? AND requester_id = ? AND status = 'pending'
+        WHERE book_id = %s AND requester_id = %s AND status = 'pending'
         """,
         (data.book_id, current_user["id"]),
     ).fetchone()
@@ -283,20 +283,20 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
         conn.close()
         raise HTTPException(status_code=400, detail="Bu kitap için zaten bekleyen bir isteğin var.")
 
-    cursor.execute(
+    new_conv_id = cursor.execute(
         """
         INSERT INTO conversations (book_id, owner_id, requester_id, status)
-        VALUES (?, ?, ?, 'pending')
+        VALUES (%s, %s, %s, 'pending')
+        RETURNING id
         """,
         (data.book_id, book["owner_id"], current_user["id"]),
-    )
+    ).fetchone()["id"]
     conn.commit()
-    new_conv_id = cursor.lastrowid
 
     cursor.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, type, text)
-        VALUES (?, ?, 'text', ?)
+        VALUES (%s, %s, 'text', %s)
         """,
         (new_conv_id, current_user["id"], data.initial_message),
     )
@@ -319,7 +319,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
 
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (new_conv_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (new_conv_id,)).fetchone()
     conn.close()
 
     return row_to_conversation(row)
@@ -329,7 +329,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
 def list_messages(conversation_id: int, current_user: dict = Depends(get_current_user)):
     conn = get_connection()
 
-    conv = conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    conv = conn.execute("SELECT * FROM conversations WHERE id = %s", (conversation_id,)).fetchone()
     if not conv:
         conn.close()
         raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
@@ -338,7 +338,7 @@ def list_messages(conversation_id: int, current_user: dict = Depends(get_current
         raise HTTPException(status_code=403, detail="Bu konuşmaya erişimin yok.")
 
     rows = conn.execute(
-        "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC",
+        "SELECT * FROM messages WHERE conversation_id = %s ORDER BY created_at ASC",
         (conversation_id,),
     ).fetchall()
     conn.close()
@@ -351,7 +351,7 @@ def send_message(conversation_id: int, data: MessageCreate, current_user: dict =
     conn = get_connection()
     cursor = conn.cursor()
 
-    conv = cursor.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    conv = cursor.execute("SELECT * FROM conversations WHERE id = %s", (conversation_id,)).fetchone()
     if not conv:
         conn.close()
         raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
@@ -359,29 +359,29 @@ def send_message(conversation_id: int, data: MessageCreate, current_user: dict =
         conn.close()
         raise HTTPException(status_code=403, detail="Bu konuşmaya erişimin yok.")
 
-    cursor.execute(
+    new_msg_id = cursor.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, type, text)
-        VALUES (?, ?, 'text', ?)
+        VALUES (%s, %s, 'text', %s)
+        RETURNING id
         """,
         (conversation_id, current_user["id"], data.text),
-    )
+    ).fetchone()["id"]
 
     if current_user["id"] == conv["owner_id"]:
         cursor.execute(
-            "UPDATE conversations SET updated_at = strftime('%s','now') * 1000, unread_requester = unread_requester + 1 WHERE id = ?",
+            "UPDATE conversations SET updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT, unread_requester = unread_requester + 1 WHERE id = %s",
             (conversation_id,),
         )
     else:
         cursor.execute(
-            "UPDATE conversations SET updated_at = strftime('%s','now') * 1000, unread_owner = unread_owner + 1 WHERE id = ?",
+            "UPDATE conversations SET updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT, unread_owner = unread_owner + 1 WHERE id = %s",
             (conversation_id,),
         )
 
     conn.commit()
-    new_msg_id = cursor.lastrowid
 
-    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    row = conn.execute("SELECT * FROM messages WHERE id = %s", (new_msg_id,)).fetchone()
     conn.close()
 
     return row_to_message(row)
@@ -389,14 +389,14 @@ def add_system_message(cursor, conversation_id: int, text: str, msg_type: str = 
     cursor.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
-        VALUES (?, NULL, ?, ?, ?)
+        VALUES (%s, NULL, %s, %s, %s)
         """,
         (conversation_id, msg_type, text, json.dumps(extra_data, ensure_ascii=False) if extra_data else None),
     )
 
 
 def get_conversation_or_404(cursor, conversation_id: int, current_user_id: int):
-    conv = cursor.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+    conv = cursor.execute("SELECT * FROM conversations WHERE id = %s", (conversation_id,)).fetchone()
     if not conv:
         raise HTTPException(status_code=404, detail="Konuşma bulunamadı.")
     if current_user_id not in (conv["owner_id"], conv["requester_id"]):
@@ -406,7 +406,7 @@ def get_conversation_or_404(cursor, conversation_id: int, current_user_id: int):
 
 def update_status_and_touch(cursor, conversation_id: int, new_status: str):
     cursor.execute(
-        "UPDATE conversations SET status = ?, updated_at = strftime('%s','now') * 1000 WHERE id = ?",
+        "UPDATE conversations SET status = %s, updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT WHERE id = %s",
         (new_status, conversation_id),
     )
 
@@ -429,7 +429,7 @@ def accept_request(conversation_id: int, current_user: dict = Depends(get_curren
     add_system_message(cursor, conversation_id, "📅 Teslim tarihi belirle", "prompt", {"action": "set_delivery_date"})
 
     if conv["book_id"]:
-        cursor.execute("UPDATE books SET borrow_count = borrow_count + 1 WHERE id = ?", (conv["book_id"],))
+        cursor.execute("UPDATE books SET borrow_count = borrow_count + 1 WHERE id = %s", (conv["book_id"],))
 
     owner_name, requester_name, book_title = get_participant_names(cursor, conv)
     notify_conversation_participants(
@@ -483,9 +483,9 @@ def hide_conversation(conversation_id: int, current_user: dict = Depends(get_cur
     conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
 
     if current_user["id"] == conv["owner_id"]:
-        cursor.execute("UPDATE conversations SET hidden_by_owner = 1 WHERE id = ?", (conversation_id,))
+        cursor.execute("UPDATE conversations SET hidden_by_owner = 1 WHERE id = %s", (conversation_id,))
     else:
-        cursor.execute("UPDATE conversations SET hidden_by_requester = 1 WHERE id = ?", (conversation_id,))
+        cursor.execute("UPDATE conversations SET hidden_by_requester = 1 WHERE id = %s", (conversation_id,))
 
     conn.commit()
     conn.close()
@@ -504,7 +504,7 @@ def set_delivery_date(conversation_id: int, data: DeliveryDateCreate, current_us
 
     add_system_message(cursor, conversation_id, f"📅 Teslim tarihi: {data.date_label}", "delivery_date", {"dateLabel": data.date_label})
     add_system_message(cursor, conversation_id, "📍 Artık buluşma konumunu paylaşabilirsin.", "system")
-    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+    cursor.execute("UPDATE conversations SET updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT WHERE id = %s", (conversation_id,))
 
     owner_name, requester_name, book_title = get_participant_names(cursor, conv)
     msg = f"'{book_title}' için teslim tarihi belirlendi: {data.date_label}"
@@ -514,8 +514,7 @@ def set_delivery_date(conversation_id: int, data: DeliveryDateCreate, current_us
     )
     conn.commit()
 
-    new_msg_id = cursor.lastrowid - 1  # delivery_date mesajının id'si (son eklenen -1, çünkü sonra sistem mesajı da eklendi)
-    row = conn.execute("SELECT * FROM messages WHERE conversation_id = ? AND type = 'delivery_date' ORDER BY id DESC LIMIT 1", (conversation_id,)).fetchone()
+    row = conn.execute("SELECT * FROM messages WHERE conversation_id = %s AND type = 'delivery_date' ORDER BY id DESC LIMIT 1", (conversation_id,)).fetchone()
     conn.close()
     return row_to_message(row)
 
@@ -527,14 +526,14 @@ def share_location(conversation_id: int, data: LocationCreate, current_user: dic
 
     conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
 
-    cursor.execute(
+    new_msg_id = cursor.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
-        VALUES (?, ?, 'location', ?, ?)
+        VALUES (%s, %s, 'location', %s, %s)
+        RETURNING id
         """,
         (conversation_id, current_user["id"], "📍 Konum paylaşıldı", json.dumps({"lat": data.lat, "lon": data.lon})),
-    )
-    new_msg_id = cursor.lastrowid
+    ).fetchone()["id"]
 
     if conv["status"] == "planned":
         add_system_message(
@@ -544,10 +543,10 @@ def share_location(conversation_id: int, data: LocationCreate, current_user: dic
             {"action": "mark_delivered"}
         )
 
-    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+    cursor.execute("UPDATE conversations SET updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT WHERE id = %s", (conversation_id,))
     conn.commit()
 
-    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    row = conn.execute("SELECT * FROM messages WHERE id = %s", (new_msg_id,)).fetchone()
     conn.close()
     return row_to_message(row)
 
@@ -644,16 +643,17 @@ def rate_person(conversation_id: int, data: RatingCreate, current_user: dict = D
         raise HTTPException(status_code=400, detail="Puanlama şu an yapılamaz.")
 
     other_person_id = conv["owner_id"] if current_user["id"] == conv["requester_id"] else conv["requester_id"]
-    other_person = cursor.execute("SELECT name FROM users WHERE id = ?", (other_person_id,)).fetchone()
+    other_person = cursor.execute("SELECT name FROM users WHERE id = %s", (other_person_id,)).fetchone()
 
-    cursor.execute(
+    new_msg_id = cursor.execute(
         """
         INSERT INTO messages (conversation_id, sender_id, type, text, extra_data)
-        VALUES (?, ?, 'rating', ?, ?)
+        VALUES (%s, %s, 'rating', %s, %s)
+        RETURNING id
         """,
         (conversation_id, current_user["id"], f"⭐ {other_person['name']}'a {data.rating} yıldız verdin.", json.dumps({"rating": data.rating, "targetUserId": other_person_id})),
-    )
-    cursor.execute("UPDATE conversations SET updated_at = strftime('%s','now') * 1000 WHERE id = ?", (conversation_id,))
+    ).fetchone()["id"]
+    cursor.execute("UPDATE conversations SET updated_at = (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT WHERE id = %s", (conversation_id,))
 
     add_notification(
         cursor, other_person_id, current_user["name"],
@@ -662,9 +662,8 @@ def rate_person(conversation_id: int, data: RatingCreate, current_user: dict = D
     )
 
     conn.commit()
-    new_msg_id = cursor.lastrowid
 
-    row = conn.execute("SELECT * FROM messages WHERE id = ?", (new_msg_id,)).fetchone()
+    row = conn.execute("SELECT * FROM messages WHERE id = %s", (new_msg_id,)).fetchone()
     conn.close()
     return row_to_message(row)
 
@@ -676,9 +675,9 @@ def mark_read(conversation_id: int, current_user: dict = Depends(get_current_use
     conv = get_conversation_or_404(cursor, conversation_id, current_user["id"])
 
     if current_user["id"] == conv["owner_id"]:
-        cursor.execute("UPDATE conversations SET unread_owner = 0 WHERE id = ?", (conversation_id,))
+        cursor.execute("UPDATE conversations SET unread_owner = 0 WHERE id = %s", (conversation_id,))
     else:
-        cursor.execute("UPDATE conversations SET unread_requester = 0 WHERE id = ?", (conversation_id,))
+        cursor.execute("UPDATE conversations SET unread_requester = 0 WHERE id = %s", (conversation_id,))
 
     conn.commit()
     conn.close()

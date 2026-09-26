@@ -1,29 +1,70 @@
-import sqlite3
+import os
+import psycopg2
+import psycopg2.extras
 from pathlib import Path
+from dotenv import load_dotenv
 
-# Veritabanı dosyasının nerede duracağını belirliyoruz
-DB_PATH = Path(__file__).parent / "kitapkomsu.db"
+load_dotenv()
+
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+
+class CursorWrapper:
+    """psycopg2 cursor'ını sqlite3.Row benzeri davranışla sarmalar."""
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def execute(self, query, params=()):
+        self._cursor.execute(query, params)
+        return self
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    @property
+    def rowcount(self):
+        return self._cursor.rowcount
+
+
+class ConnWrapper:
+    """
+    psycopg2 bağlantısını, eski sqlite3 kodunun kullandığı
+    conn.execute(...) kısayoluyla uyumlu hale getirir.
+    """
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, query, params=()):
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(query, params)
+        return CursorWrapper(cur)
+
+    def executescript(self, script):
+        cur = self._conn.cursor()
+        cur.execute(script)
+        return cur
+
+    def cursor(self):
+        cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        return CursorWrapper(cur)
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
 
 
 def get_connection():
-    """
-    Her istek geldiğinde yeni bir veritabanı bağlantısı açar.
-    row_factory ayarı sayesinde sonuçları sözlük (dict) gibi kullanabiliyoruz,
-    normalde sadece sıralı tuple dönerdi (örn. (1, "Sude", "mail@..."))
-    """
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    conn = psycopg2.connect(DATABASE_URL)
+    return ConnWrapper(conn)
 
 
 def init_db():
-    """
-    Uygulama ilk ayağa kalktığında bu fonksiyon çalışır.
-    schema.sql dosyasındaki CREATE TABLE komutlarını çalıştırıp
-    tablolar yoksa oluşturur. Tablo zaten varsa "IF NOT EXISTS"
-    sayesinde hata vermez, sessizce geçer.
-    """
     conn = get_connection()
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         conn.executescript(f.read())
