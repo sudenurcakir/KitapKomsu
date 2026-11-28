@@ -148,8 +148,8 @@ header {
 
 .hero {
     display: grid;
-    grid-template-columns: 1.6fr .85fr;
-    gap: 52px;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 40px;
     align-items: center;
     padding: 72px 0 48px;
 }
@@ -196,7 +196,12 @@ h3 {
     overflow: hidden;
     background-size: cover;
     background-position: center;
-    box-shadow: 0 17px 36px rgba(36, 92, 77, .11);
+    /* Yumuşak, geniş yayılan gölge + yakında hafif bir kontur gölgesi */
+    box-shadow:
+        0 28px 60px -24px rgba(24, 51, 45, .28),
+        0 6px 16px -8px rgba(24, 51, 45, .10);
+    /* Başlıkla daha dengeli dursun diye biraz yukarıda */
+    margin-top: -20px;
     transform: rotate(2deg);
 }
 
@@ -1337,6 +1342,7 @@ body:not(.dark-mode) .sun svg {
 
     .hero-card {
         min-height: 160px;
+        margin-top: 0;
         transform: none;
     }
 
