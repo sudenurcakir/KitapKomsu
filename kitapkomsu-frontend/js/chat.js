@@ -507,6 +507,8 @@ export function openLocationMapModal(lat, lon) {
 
     setTimeout(() => modalMap.invalidateSize(), 100);
 }
+let chatOpenSeq = 0;
+
 export async function openChatModal(conversationId, preloadedMessages = null) {
     const conv = conversations.find(c => c.id === conversationId);
     if (!conv) return;
@@ -515,6 +517,11 @@ export async function openChatModal(conversationId, preloadedMessages = null) {
         // Canlı güncellemeden geliyor: mesajlar zaten çekildi, beklemeden çiz
         conv.messages = preloadedMessages;
     } else {
+        // Mesajlar beklenirken:
+        //  - açık olan sohbet penceresi kapatıldıysa geç gelen cevap onu yeniden açmasın
+        //  - bu arada başka bir sohbet açılmak istendiyse en son istenen kazansın
+        const windowBefore = modalRoot.firstElementChild;
+        const mySeq = ++chatOpenSeq;
         let rawMessages = [];
         try {
             rawMessages = await apiFetchMessages(conversationId);
@@ -523,6 +530,8 @@ export async function openChatModal(conversationId, preloadedMessages = null) {
             toast("Mesajlar yüklenemedi: " + err.message);
         }
         conv.messages = normalizeMessages(rawMessages);
+        if (windowBefore && !windowBefore.isConnected) return;
+        if (mySeq !== chatOpenSeq) return;
     }
 
     if (conv.unreadCount > 0) {
@@ -571,15 +580,24 @@ ${groupMessagesByDate(messages).map(item => {
 
     const messagesEl = document.getElementById("chat-messages");
     messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    // Bir işlem (mesaj, konum, kabul/ret) sunucudan dönene kadar kullanıcı pencereyi
+    // kapattıysa, dönüşte sohbet kendiliğinden yeniden açılmasın
+    const refreshIfStillOpen = () => {
+        if (document.querySelector(`.chat-modal[data-conversation-id="${conversationId}"]`)) {
+            openChatModal(conversationId);
+        }
+    };
+
     messagesEl.addEventListener("click", (e) => {
         const promptBtn = e.target.closest("[data-prompt-action]");
         if (promptBtn) {
-            handlePromptAction(conv, promptBtn.dataset.promptAction, () => openChatModal(conversationId));
+            handlePromptAction(conv, promptBtn.dataset.promptAction, refreshIfStillOpen);
             return;
         }
         const respondBtn = e.target.closest("[data-respond-type]");
         if (respondBtn) {
-            respondToRequest(conv, respondBtn.dataset.respondType, () => openChatModal(conversationId));
+            respondToRequest(conv, respondBtn.dataset.respondType, refreshIfStillOpen);
         }
     });
 
@@ -589,7 +607,7 @@ ${groupMessagesByDate(messages).map(item => {
         const text = input.value.trim();
         if (!text) return;
 
-        sendConversationMessage(conv, text, () => openChatModal(conversationId));
+        sendConversationMessage(conv, text, refreshIfStillOpen);
     });
 
     const locationBtn = document.getElementById("chat-location-btn");
@@ -607,7 +625,7 @@ ${groupMessagesByDate(messages).map(item => {
                         await apiShareLocation(conv.id, latitude, longitude);
                         await refreshConversationFromServer(conv);
                         renderConversations();
-                        openChatModal(conversationId);
+                        refreshIfStillOpen();
                     } catch (err) {
                         toast("Konum paylaşılamadı: " + err.message);
                     }
