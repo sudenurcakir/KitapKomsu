@@ -184,6 +184,10 @@ export async function deleteAccountApi() {
         method: "DELETE"
     });
 }
+export async function fetchLiveStatus() {
+    return apiFetch("/api/live");
+}
+
 export async function changePasswordApi(currentPassword, newPassword) {
     return apiFetch("/api/auth/change-password", {
         method: "POST",

@@ -24,8 +24,9 @@ import {
     startReturn, completeReturn, openConversationRatingModal,
     openDeliveryDateModal, initLocationBubbles, openLocationMapModal,
     openChatModal, hubChatPaneHtml, wireHubChatForm, renderMessagesHub,
-    activeHubConversationId
+    activeHubConversationId, refreshOpenChat
 } from './chat.js';
+import { startLiveUpdates } from './live.js';
 window.renderConversations = renderConversations;
 import { renderSettings, loadSettingsFromServer } from './settings.js';
 import { isLoggedIn, logout } from './session.js';
@@ -968,6 +969,36 @@ async function startApp() {
         renderConversations();
         renderNotifications();
         render();
+    }
+
+    // Giriş yapılmamışsa canlı güncelleme token gelene kadar bekler
+    startLiveUpdates({ onChange: handleLiveChange });
+}
+
+// 🔴 Sunucuda yeni bir şey olduğunda (mesaj, istek, bildirim) ekranı güncelle
+async function handleLiveChange({ conversationsChanged, notificationsChanged }) {
+    if (conversationsChanged) {
+        const previousUnread = new Map(conversations.map(c => [c.id, c.unreadCount || 0]));
+        await loadConversationsFromServer();
+        renderConversations();
+
+        try {
+            await refreshOpenChat();
+        } catch (err) {
+            console.warn("Açık sohbet yenilenemedi:", err.message);
+        }
+
+        // Ekranda açık olmayan bir sohbete yeni mesaj geldiyse haber ver
+        conversations.forEach(c => {
+            if ((c.unreadCount || 0) > (previousUnread.get(c.id) || 0)) {
+                toast(`💬 ${c.personName} sana yeni mesaj gönderdi.`);
+            }
+        });
+    }
+
+    if (notificationsChanged) {
+        await loadNotificationsFromServer();
+        renderNotifications();
     }
 }
 startApp();

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from app.routers import auth, books, conversations, notifications, settings
+from app.routers import auth, books, conversations, notifications, settings, live
 import os
 
 from app.db.database import init_db
@@ -40,6 +40,7 @@ app.include_router(books.router)
 app.include_router(conversations.router)
 app.include_router(notifications.router)
 app.include_router(settings.router)
+app.include_router(live.router)
 
 
 @app.get("/")

@@ -506,18 +506,23 @@ export function openLocationMapModal(lat, lon) {
 
     setTimeout(() => modalMap.invalidateSize(), 100);
 }
-export async function openChatModal(conversationId) {
+export async function openChatModal(conversationId, preloadedMessages = null) {
     const conv = conversations.find(c => c.id === conversationId);
     if (!conv) return;
 
-    let rawMessages = [];
-    try {
-        rawMessages = await apiFetchMessages(conversationId);
-    } catch (err) {
-        console.error("Mesajlar yüklenemedi:", err);
-        toast("Mesajlar yüklenemedi: " + err.message);
+    if (preloadedMessages) {
+        // Canlı güncellemeden geliyor: mesajlar zaten çekildi, beklemeden çiz
+        conv.messages = preloadedMessages;
+    } else {
+        let rawMessages = [];
+        try {
+            rawMessages = await apiFetchMessages(conversationId);
+        } catch (err) {
+            console.error("Mesajlar yüklenemedi:", err);
+            toast("Mesajlar yüklenemedi: " + err.message);
+        }
+        conv.messages = normalizeMessages(rawMessages);
     }
-    conv.messages = normalizeMessages(rawMessages);
 
     if (conv.unreadCount > 0) {
         conv.unreadCount = 0;
@@ -529,7 +534,7 @@ export async function openChatModal(conversationId) {
 
     modalRoot.innerHTML = `
     <div class="backdrop" onclick="closeModal()">
-        <section class="modal chat-modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+        <section class="modal chat-modal" role="dialog" aria-modal="true" data-conversation-id="${conv.id}" onclick="event.stopPropagation()">
             <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
 
             <div class="chat-header">
@@ -737,8 +742,8 @@ export function wireHubChatForm(conv) {
                 else toast("Kitap bulunamadı.");
             } else if (action === "open-map") {
                 const book = state.books.find(b => b.title === conv.bookTitle);
-                if (book) window.open(mapUrl(book), "_blank");
-                else toast("Konum bulunamadı.");
+                if (book && book.hasLocation) window.open(mapUrl(book), "_blank");
+                else toast("Bu kitabın konumu paylaşılmıyor.");
             } else if (action === "delete-chat") {
                 if (confirm(`${conv.personName} ile olan sohbeti silmek istediğine emin misin?`)) {
                     apiHideConversation(conv.id)
@@ -826,3 +831,72 @@ export async function renderMessagesHub() {
 }
 
 export let activeHubConversationId = null;
+
+/**
+ * Canlı güncelleme: ekranda açık bir sohbet varsa (pencere ya da Mesajlar sayfası)
+ * yeni mesaj gelip gelmediğine bakar, geldiyse sohbeti yeniden çizer.
+ * Yazılmakta olan mesaj, imleç ve kaydırma konumu korunur.
+ */
+export async function refreshOpenChat() {
+    const modal = document.querySelector(".chat-modal[data-conversation-id]");
+    let target = null;
+    let conversationId = null;
+
+    if (modal) {
+        target = "modal";
+        conversationId = Number(modal.dataset.conversationId);
+    } else if (state.view === "messages" && document.getElementById("hub-chat-col") && activeHubConversationId !== null) {
+        target = "hub";
+        conversationId = activeHubConversationId;
+    } else {
+        return;
+    }
+
+    const conv = conversations.find(c => c.id === conversationId);
+    if (!conv) return;
+
+    const fresh = normalizeMessages(await apiFetchMessages(conversationId));
+    const old = conv.messages || [];
+    const unchanged = old.length === fresh.length && old.at(-1)?.id === fresh.at(-1)?.id;
+    if (unchanged && !conv.unreadCount) return;
+
+    // Kullanıcı bu arada sohbeti kapattıysa ya da başka sohbete geçtiyse dokunma
+    const stillOpen = target === "modal"
+        ? document.querySelector(`.chat-modal[data-conversation-id="${conversationId}"]`)
+        : state.view === "messages" && activeHubConversationId === conversationId && document.getElementById("hub-chat-col");
+    if (!stillOpen) return;
+
+    const inputId = target === "modal" ? "chat-input" : "hub-chat-input";
+    const messagesId = target === "modal" ? "chat-messages" : "hub-chat-messages";
+    const input = document.getElementById(inputId);
+    const draft = input ? input.value : "";
+    const hadFocus = input && document.activeElement === input;
+    const caret = input ? input.selectionStart : null;
+    const messagesEl = document.getElementById(messagesId);
+    const wasNearBottom = !messagesEl || messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+    const previousScroll = messagesEl ? messagesEl.scrollTop : 0;
+
+    if (target === "modal") {
+        // Mesajlar hazır; openChatModal okundu işaretler ve pencereyi yeniden çizer
+        await openChatModal(conversationId, fresh);
+    } else {
+        conv.messages = fresh;
+        if (conv.unreadCount > 0) {
+            conv.unreadCount = 0;
+            markConversationReadApi(conversationId).catch(err => console.error("Okundu işaretlenemedi:", err));
+            renderConversations();
+        }
+        const chatCol = document.getElementById("hub-chat-col");
+        chatCol.innerHTML = hubChatPaneHtml(conv);
+        wireHubChatForm(conv);
+    }
+
+    const newInput = document.getElementById(inputId);
+    if (newInput && draft) newInput.value = draft;
+    if (newInput && hadFocus) {
+        newInput.focus();
+        if (caret !== null) newInput.setSelectionRange(caret, caret);
+    }
+    const newMessagesEl = document.getElementById(messagesId);
+    if (newMessagesEl && !wasNearBottom) newMessagesEl.scrollTop = previousScroll;
+}

@@ -105,6 +105,8 @@ export async function loadConversationsFromServer() {
     const { fetchConversations } = await import('./api.js');
     try {
         const convs = await fetchConversations();
+        // Daha önce yüklenmiş mesajları koru (canlı güncellemede açık sohbet karşılaştırması için)
+        const previousMessages = new Map(conversations.map(c => [c.id, c.messages]));
         conversations = convs.map(c => {
             const isOwner = currentUser.id === c.owner_id;
             const personName = isOwner ? c.requester_name : c.owner_name;
@@ -127,14 +129,15 @@ export async function loadConversationsFromServer() {
                 status: c.status,
                 lastMessage: c.last_message,
                 timestamp: c.updated_at,
-                unreadCount: c.unread_count || 0
+                unreadCount: c.unread_count || 0,
+                messages: previousMessages.get(c.id)
             };
         });
         return conversations;
     } catch (err) {
+        // Geçici bir bağlantı hatasında listeyi silme, eldeki veriyle devam et
         console.error("Konuşmalar yüklenemedi:", err);
-        conversations = [];
-        return [];
+        return conversations;
     }
 }
 export async function loadHistoryFromServer() {
@@ -272,7 +275,8 @@ export function loadConversations() {
     catch { return initialConversations; }
 }
 export function saveConversations() { localStorage.setItem("kitap-komsu-conversations", JSON.stringify(conversations)); }
-export let conversations = loadConversations();
+// Sohbetler sunucudan gelir (loadConversationsFromServer); localStorage'daki eski kayıtlar kullanılmaz
+export let conversations = [];
 export let conversationQuery = "";
 
 export let notifications = [];
@@ -295,8 +299,8 @@ export async function loadNotificationsFromServer() {
         }));
         return notifications;
     } catch (err) {
+        // Geçici bir bağlantı hatasında listeyi silme, eldeki veriyle devam et
         console.error("Bildirimler yüklenemedi:", err);
-        notifications.length = 0;
         return notifications;
     }
 }
