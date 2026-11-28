@@ -684,7 +684,7 @@ document.addEventListener("click", event => {
     }
 
     // Kitap Ekleme Modalı
-    if (event.target.closest("[data-add]") || event.target.id === "add-button") {
+    if (event.target.closest("[data-add], #add-button")) {
         addModal();
         return;
     }

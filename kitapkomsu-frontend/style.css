@@ -3151,3 +3151,260 @@ footer {
     line-height: 1.2;
     padding: 0 3px;
 }
+
+/* =====================================================================
+   📱 Telefon düzeni
+   Not: Profil sayfası kendi <style> bloğunu sonradan eklediği için oradaki
+   kurallar style.css'tekileri ezer; o yüzden profil kuralları .profile-wrapper
+   ile daha belirgin yazıldı.
+   ===================================================================== */
+
+/* Güvenlik ağı: bir öğe taşsa bile sayfa yana kaymasın (sticky'yi bozmaz) */
+body {
+    overflow-x: clip;
+}
+
+/* Sohbet başlığı: genel ".modal h2" kuralı ismi 2rem yapıyordu */
+.chat-header .chat-header-name {
+    margin: 0;
+    font-size: 1.1rem;
+    line-height: 1.2;
+    letter-spacing: 0;
+}
+
+.chat-header > img + div {
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-modal .chat-header {
+    padding-right: 40px; /* kapatma (×) butonunun altında kalmasın */
+}
+
+/* #content bir flex kapsayıcı; "margin: 0 auto" olan profil sarmalayıcısı
+   ekran yerine içeriğinin (tek satırlık sekme şeridinin) genişliğini alıyordu */
+.profile-wrapper {
+    width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 560px) {
+    .container {
+        width: min(100% - 24px, 1140px);
+    }
+
+    /* --- Üst menü: 390px'e sığsın --- */
+    .topbar {
+        gap: 6px;
+    }
+
+    .brand {
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .brand span {
+        font-size: .98rem;
+    }
+
+    .mobile-menu-btn {
+        padding: 7px;
+    }
+
+    .header-right {
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .icon-btn {
+        width: 36px;
+        height: 36px;
+    }
+
+    #profile-btn img {
+        width: 30px !important;
+        height: 30px !important;
+    }
+
+    #add-button {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border-radius: 10px;
+        font-size: 1.35rem;
+        line-height: 1;
+    }
+
+    #add-button .add-label {
+        display: none;
+    }
+
+    /* --- Keşfet --- */
+    .filters .search {
+        flex: 1 1 100%;
+    }
+
+    /* --- Pencereler (kitap detayı, kitap ekle vb.) --- */
+    .backdrop {
+        padding: 12px;
+    }
+
+    .modal {
+        padding: 22px 16px;
+        max-height: calc(100dvh - 24px);
+    }
+
+    .modal h2 {
+        font-size: 1.6rem;
+    }
+
+    /* Kitap detayı: kapak üstte, bilgiler altta */
+    .detail {
+        grid-template-columns: 1fr;
+        gap: 4px;
+        margin: 8px 0;
+    }
+
+    .detail > .cover {
+        justify-self: center;
+        width: 120px;
+        height: 170px;
+        border-radius: 10px;
+    }
+
+    .book-info-grid {
+        gap: 8px;
+        margin: 14px 0;
+    }
+
+    .book-info-grid div {
+        min-width: 0;
+        padding: 10px;
+    }
+
+    .book-info-grid strong {
+        font-size: .88rem;
+        overflow-wrap: anywhere;
+    }
+
+    .book-stats {
+        gap: 8px;
+    }
+
+    .book-stats div {
+        min-width: 0;
+        padding: 10px 4px;
+    }
+
+    .book-stats span {
+        font-size: .72rem;
+    }
+
+    /* --- Sohbet: telefonda tam ekran --- */
+    .backdrop:has(.chat-modal) {
+        padding: 0;
+    }
+
+    .chat-modal {
+        width: 100%;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+        padding: 14px 14px calc(10px + env(safe-area-inset-bottom));
+    }
+
+    .chat-header {
+        flex-wrap: wrap;
+        row-gap: 2px;
+        padding-bottom: 12px;
+        margin-bottom: 10px;
+    }
+
+    .chat-header-book {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Durum ("Teslim Planlanıyor") ismin altına, kesilmeden */
+    .chat-header-status {
+        order: 3;
+        flex-basis: 100%;
+        margin-left: 56px;
+        white-space: normal;
+    }
+
+    /* --- Mesajlar sayfası --- */
+    .hub-page {
+        padding: 20px 0 16px;
+    }
+
+    .hub-list-col {
+        max-height: 200px;
+    }
+
+    .hub-chat-col {
+        height: 72dvh;
+        padding: 14px;
+    }
+
+    /* Yan mesaj paneli telefonda neredeyse tam genişlik */
+    .msg-sidebar {
+        width: 88%;
+        right: -88%;
+    }
+
+    /* --- Profil --- */
+    .profile-wrapper {
+        padding: 18px 0 60px;
+    }
+
+    .profile-wrapper .top-nav {
+        top: 63px;
+        margin-bottom: 18px;
+    }
+
+    .profile-wrapper .pcard {
+        padding: 18px;
+    }
+
+    .profile-wrapper .profile-hero-head {
+        gap: 12px;
+    }
+
+    .profile-wrapper .profile-hero-head > div {
+        min-width: 0;
+    }
+
+    .profile-wrapper .profile-hero-avatar {
+        width: 56px;
+        height: 56px;
+    }
+
+    .profile-wrapper .profile-hero-name {
+        font-size: 1.3rem;
+    }
+
+    .profile-wrapper .stats-grid {
+        gap: 8px;
+    }
+
+    .profile-wrapper .stat-card {
+        min-width: 0;
+        padding: 12px 4px;
+    }
+
+    .profile-wrapper .stat-card span {
+        font-size: .64rem;
+        letter-spacing: .02em;
+    }
+}
+
+/* Çok dar ekranlar (ör. iPhone SE 1. nesil, 320px): logo yazısı gizlensin */
+@media (max-width: 359px) {
+    .brand span {
+        display: none;
+    }
+}

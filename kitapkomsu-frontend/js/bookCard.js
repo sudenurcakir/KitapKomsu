@@ -125,7 +125,7 @@ export function renderBookModal(book) {
                 </div>
             </div>
 
-            <p>${esc(book.description)}</p>
+            ${book.description ? `<p>${esc(book.description)}</p>` : ""}
 
             <form class="form" id="loan-form">
                 <label>İstek notun
