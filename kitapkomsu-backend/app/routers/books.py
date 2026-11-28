@@ -6,8 +6,38 @@ from app.middleware.auth import get_current_user, get_current_user_optional
 
 router = APIRouter(prefix="/api/books", tags=["books"])
 
+# Kitap sorgularının ortak başı: sahibin gizlilik ayarlarını da getirir
+# (ayar satırı hiç oluşmamışsa varsayılan "açık" kabul edilir).
+BOOK_SELECT = """
+    SELECT books.*, users.name AS owner_name,
+           COALESCE(s.privacy_share_location, 1) AS owner_share_location,
+           COALESCE(s.privacy_show_distance, 1) AS owner_show_distance
+    FROM books
+    JOIN users ON books.owner_id = users.id
+    LEFT JOIN user_settings s ON s.user_id = books.owner_id
+"""
 
-def row_to_book_out(row, favorited_ids: set[int] | None = None) -> dict:
+# Başkalarına gönderilen konum bu büyüklükte bir ızgaraya yuvarlanır (~500 m),
+# böylece kitabın (çoğu zaman kişinin evinin) tam yeri açığa çıkmaz.
+LOCATION_GRID_DEG = 0.005
+
+
+def _approximate(coordinate: float) -> float:
+    return round(round(coordinate / LOCATION_GRID_DEG) * LOCATION_GRID_DEG, 6)
+
+
+def row_to_book_out(row, favorited_ids: set[int] | None = None, viewer_id: int | None = None) -> dict:
+    lat, lon = row["lat"], row["lon"]
+    is_owner = viewer_id is not None and viewer_id == row["owner_id"]
+    show_distance = True
+
+    if not is_owner:
+        if not row["owner_share_location"] or lat is None or lon is None:
+            lat = lon = None
+        else:
+            lat, lon = _approximate(lat), _approximate(lon)
+        show_distance = bool(row["owner_show_distance"]) and lat is not None
+
     return {
         "id": row["id"],
         "title": row["title"],
@@ -16,8 +46,9 @@ def row_to_book_out(row, favorited_ids: set[int] | None = None) -> dict:
         "owner_id": row["owner_id"],
         "owner_name": row["owner_name"],
         "location": row["location"],
-        "lat": row["lat"],
-        "lon": row["lon"],
+        "lat": lat,
+        "lon": lon,
+        "show_distance": show_distance,
         "description": row["description"],
         "color": row["color"],
         "is_available": bool(row["is_available"]),
@@ -39,14 +70,7 @@ def list_books(current_user: dict | None = Depends(get_current_user_optional)):
     kullanıyoruz — giriş yapılmışsa favori bilgisini de ekliyoruz.
     """
     conn = get_connection()
-    rows = conn.execute(
-        """
-        SELECT books.*, users.name AS owner_name
-        FROM books
-        JOIN users ON books.owner_id = users.id
-        ORDER BY books.created_at DESC
-        """
-    ).fetchall()
+    rows = conn.execute(BOOK_SELECT + " ORDER BY books.created_at DESC").fetchall()
 
     favorited_ids = set()
     if current_user:
@@ -56,7 +80,8 @@ def list_books(current_user: dict | None = Depends(get_current_user_optional)):
         favorited_ids = {r["book_id"] for r in fav_rows}
 
     conn.close()
-    return [row_to_book_out(r, favorited_ids) for r in rows]
+    viewer_id = current_user["id"] if current_user else None
+    return [row_to_book_out(r, favorited_ids, viewer_id) for r in rows]
 
 
 @router.post("", response_model=BookOut)
@@ -83,30 +108,16 @@ def create_book(data: BookCreate, current_user: dict = Depends(get_current_user)
     ).fetchone()["id"]
     conn.commit()
 
-    row = conn.execute(
-        """
-        SELECT books.*, users.name AS owner_name
-        FROM books JOIN users ON books.owner_id = users.id
-        WHERE books.id = %s
-        """,
-        (new_id,),
-    ).fetchone()
+    row = conn.execute(BOOK_SELECT + " WHERE books.id = %s", (new_id,)).fetchone()
     conn.close()
 
-    return row_to_book_out(row)
+    return row_to_book_out(row, viewer_id=current_user["id"])
 
 
 @router.get("/{book_id}", response_model=BookOut)
 def get_book(book_id: int, current_user: dict | None = Depends(get_current_user_optional)):
     conn = get_connection()
-    row = conn.execute(
-        """
-        SELECT books.*, users.name AS owner_name
-        FROM books JOIN users ON books.owner_id = users.id
-        WHERE books.id = %s
-        """,
-        (book_id,),
-    ).fetchone()
+    row = conn.execute(BOOK_SELECT + " WHERE books.id = %s", (book_id,)).fetchone()
 
     favorited_ids = set()
     if current_user and row:
@@ -122,7 +133,8 @@ def get_book(book_id: int, current_user: dict | None = Depends(get_current_user_
     if not row:
         raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
 
-    return row_to_book_out(row, favorited_ids)
+    viewer_id = current_user["id"] if current_user else None
+    return row_to_book_out(row, favorited_ids, viewer_id)
 
 from app.models.schemas import BookCreate, BookOut, BookUpdate  # üstteki import satırını güncelle
 
@@ -162,17 +174,10 @@ def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get
     cursor.execute(f"UPDATE books SET {set_clause} WHERE id = %s", values)
     conn.commit()
 
-    row = conn.execute(
-        """
-        SELECT books.*, users.name AS owner_name
-        FROM books JOIN users ON books.owner_id = users.id
-        WHERE books.id = %s
-        """,
-        (book_id,),
-    ).fetchone()
+    row = conn.execute(BOOK_SELECT + " WHERE books.id = %s", (book_id,)).fetchone()
     conn.close()
 
-    return row_to_book_out(row)
+    return row_to_book_out(row, viewer_id=current_user["id"])
 
 @router.post("/{book_id}/favorite", response_model=BookOut)
 def toggle_favorite(book_id: int, current_user: dict = Depends(get_current_user)):
@@ -208,18 +213,11 @@ def toggle_favorite(book_id: int, current_user: dict = Depends(get_current_user)
 
     conn.commit()
 
-    row = conn.execute(
-        """
-        SELECT books.*, users.name AS owner_name
-        FROM books JOIN users ON books.owner_id = users.id
-        WHERE books.id = %s
-        """,
-        (book_id,),
-    ).fetchone()
+    row = conn.execute(BOOK_SELECT + " WHERE books.id = %s", (book_id,)).fetchone()
     conn.close()
 
     favorited_ids = {book_id} if now_favorited else set()
-    return row_to_book_out(row, favorited_ids)
+    return row_to_book_out(row, favorited_ids, current_user["id"])
 
 @router.delete("/{book_id}")
 def delete_book(book_id: int, current_user: dict = Depends(get_current_user)):

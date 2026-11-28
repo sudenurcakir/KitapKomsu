@@ -1,4 +1,3 @@
-import os
 import json
 from datetime import datetime, timedelta
 
@@ -8,7 +7,7 @@ from passlib.context import CryptContext
 
 from app.db.database import get_connection
 from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate, PasswordChangeRequest
-from app.middleware.auth import get_current_user
+from app.middleware.auth import get_current_user, JWT_SECRET, JWT_ALGORITHM
 
 
 
@@ -16,8 +15,6 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-JWT_SECRET = os.getenv("JWT_SECRET", "gelistirme-icin-varsayilan-anahtar")
-JWT_ALGORITHM = "HS256"
 TOKEN_EXPIRE_DAYS = 7
 MIN_PASSWORD_LENGTH = 6
 

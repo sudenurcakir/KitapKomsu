@@ -79,8 +79,10 @@ export async function loadBooksFromServer() {
             owner: b.owner_name,
             ownerId: b.owner_id,
             location: b.location,
-            lat: b.lat,
+            lat: b.lat,          // başkasının kitabıysa yaklaşık konum; sahibi paylaşmıyorsa null
             lon: b.lon,
+            hasLocation: b.lat !== null && b.lon !== null,
+            showDistance: b.show_distance !== false,
             description: b.description,
             color: b.color,
             isAvailable: b.is_available,

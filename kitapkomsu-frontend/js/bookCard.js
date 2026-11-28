@@ -126,9 +126,9 @@ export function renderBookModal(book) {
                     <textarea name="note" placeholder="Örn. Bu kitabı çok merak ediyorum, iki hafta içinde geri getirebilirim."></textarea>
                 </label>
                 <div class="modal-actions">
-                    <a class="button secondary" target="_blank" rel="noopener" href="${mapUrl(book)}" style="text-decoration:none">
-                        <i data-lucide="map-pin"></i> Konumu aç
-                    </a>
+                    ${book.hasLocation ? `<a class="button secondary" target="_blank" rel="noopener" href="${mapUrl(book)}" style="text-decoration:none">
+                        <i data-lucide="map-pin"></i> Yaklaşık konumu aç
+                    </a>` : ''}
                     <button class="button primary">Ödünç iste</button>
                 </div>
             </form>
@@ -265,6 +265,8 @@ export function addModal() {
                 location: newBook.location,
                 lat: newBook.lat,
                 lon: newBook.lon,
+                hasLocation: newBook.lat !== null && newBook.lon !== null,
+                showDistance: newBook.show_distance !== false,
                 description: newBook.description,
                 color: newBook.color,
                 isAvailable: newBook.is_available,

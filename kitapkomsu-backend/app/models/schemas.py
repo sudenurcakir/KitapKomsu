@@ -49,6 +49,7 @@ class BookOut(BaseModel):
     location: str | None
     lat: float | None
     lon: float | None
+    show_distance: bool = True
     description: str | None
     color: str | None
     is_available: bool

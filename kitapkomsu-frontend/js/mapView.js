@@ -392,7 +392,9 @@ export function renderMap() {
     </section>
   `;
 
-    const defaultCenter = state.books.length ? [state.books[0].lat, state.books[0].lon] : [40.9913, 29.0282];
+    // Konumu paylaşılmayan kitaplar haritada gösterilmez
+    const mappableBooks = state.books.filter(b => b.hasLocation);
+    const defaultCenter = mappableBooks.length ? [mappableBooks[0].lat, mappableBooks[0].lon] : [40.9913, 29.0282];
     const map = L.map('leaflet-map-container').setView(defaultCenter, 14);
 
     L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
@@ -493,9 +495,9 @@ export function renderMap() {
                     const b = state.books.find(x => x.id === Number(bookId));
                     if (!b) return;
                     const popup = m.getPopup();
-                    if (!popup) return;
+                    if (!popup || !b.showDistance) return;
 
-                    const dHtml = `<p class="popup-distance">📍 Senden ${distanceKm(latitude, longitude, b.lat, b.lon).toFixed(1)} km</p>`;
+                    const dHtml = `<p class="popup-distance">📍 Senden ~${distanceKm(latitude, longitude, b.lat, b.lon).toFixed(1)} km</p>`;
                     let current = popup.getContent();
 
                     if (current.includes('popup-distance')) {
@@ -529,12 +531,12 @@ export function renderMap() {
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
     function findNearestBook(userLatArg, userLonArg) {
-        if (!state.books.length) return;
+        if (!mappableBooks.length) return;
 
         let nearest = null;
         let minDist = Infinity;
 
-        state.books.forEach(book => {
+        mappableBooks.forEach(book => {
             const d = distanceKm(userLatArg, userLonArg, book.lat, book.lon);
             if (d < minDist) {
                 minDist = d;
@@ -543,7 +545,9 @@ export function renderMap() {
         });
 
         if (nearest) {
-            toast(`En yakın kitap: "${nearest.title}" (${minDist.toFixed(1)} km)`);
+            toast(nearest.showDistance
+                ? `En yakın kitap: "${nearest.title}" (~${minDist.toFixed(1)} km)`
+                : `En yakın kitap: "${nearest.title}"`);
         }
     }
 
@@ -561,10 +565,12 @@ export function renderMap() {
         highlightedMarker = marker;
     }
 
-    state.books.forEach(book => {
-        // 💎 Demo Sihirbazı: Rastgele sapma ekle
-        const bookLat = (book.lat || 41.0082) + (Math.random() - 0.5) * 0.005;
-        const bookLon = (book.lon || 28.9784) + (Math.random() - 0.5) * 0.005;
+    mappableBooks.forEach(book => {
+        // Konum zaten sunucuda yaklaşık hale getirildi. Aynı bölgedeki kitapların iğneleri
+        // üst üste binmesin diye kitaba özgü (her açılışta aynı) küçük bir kaydırma ekliyoruz.
+        const spread = (seed) => (((book.id * seed) % 97) / 97 - 0.5) * 0.002;
+        const bookLat = book.lat + spread(7919);
+        const bookLon = book.lon + spread(104729);
 
         const bookRating = book.rating || 5;
         const isAvailable = book.isAvailable !== false;
@@ -595,8 +601,8 @@ export function renderMap() {
         const actionButtonHtml = isAvailable
             ? `<button class="popup-btn primary" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">Ödünç İste</button>`
             : `<button class="popup-btn disabled" disabled>Şu An Ödünçte</button>`;
-        const distanceHtml = (userLat !== null)
-            ? `<p class="popup-distance">📍 Senden ${distanceKm(userLat, userLon, book.lat, book.lon).toFixed(1)} km</p>`
+        const distanceHtml = (userLat !== null && book.showDistance)
+            ? `<p class="popup-distance">📍 Senden ~${distanceKm(userLat, userLon, book.lat, book.lon).toFixed(1)} km</p>`
             : '';
 
         const popupContent = `

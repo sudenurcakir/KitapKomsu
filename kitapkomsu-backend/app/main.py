@@ -13,13 +13,19 @@ app = FastAPI(
     swagger_ui_parameters={"persistAuthorization": True}
 )
 
-# Frontend'in (127.0.0.1:5500) bu API'ye istek atabilmesi için izin veriyoruz.
+# Frontend'in bu API'ye istek atabilmesi için izin veriyoruz.
 # Bu olmadan tarayıcı güvenlik gereği isteği bloklar (CORS hatası).
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://127.0.0.1:5500")
+# Birden fazla adres virgülle ayrılabilir, örn:
+#   FRONTEND_ORIGIN=https://kitapkomsu.netlify.app,http://127.0.0.1:5500
+FRONTEND_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("FRONTEND_ORIGIN", "http://127.0.0.1:5500").split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN],
+    allow_origins=FRONTEND_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

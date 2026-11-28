@@ -1,8 +1,8 @@
 import { currentUser } from './state.js';
+import { API_BASE } from './config.js';
 
 const SESSION_KEY = "kitap-komsu-session";
 const TOKEN_KEY = "kitap-komsu-token";
-const API_BASE = "http://127.0.0.1:8000";
 
 export function isLoggedIn() {
     return !!localStorage.getItem(TOKEN_KEY);

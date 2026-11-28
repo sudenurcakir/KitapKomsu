@@ -5,7 +5,14 @@ from jose import jwt, JWTError
 
 from app.db.database import get_connection
 
-JWT_SECRET = os.getenv("JWT_SECRET", "gelistirme-icin-varsayilan-anahtar")
+# Oturum anahtarlarını imzalayan gizli anahtar. Varsayılan değer YOK:
+# eksikse herkes sahte oturum üretebileceği için uygulama hiç açılmamalı.
+JWT_SECRET = os.getenv("JWT_SECRET")
+if not JWT_SECRET or len(JWT_SECRET) < 32:
+    raise RuntimeError(
+        "JWT_SECRET ortam değişkeni eksik ya da çok kısa (en az 32 karakter olmalı). "
+        "Yerelde .env dosyasına, sunucuda ortam değişkenlerine ekleyin."
+    )
 JWT_ALGORITHM = "HS256"
 
 # HTTPBearer, gelen isteklerde "Authorization: Bearer <token>" header'ını
