@@ -1,11 +1,9 @@
 
 import {
-    initialBooks, categories, state, defaultUser,
-    saveBooks, saveUser, currentUser,
-    initialLoanHistory, initialBorrowedBooks, initialConversations,
-    loadBorrowedBooks, saveBorrowedBooks, borrowedBooks,
-    loadLoanHistory, saveLoanHistory, loanHistory,
-    loadConversations, saveConversations, conversations,
+    categories, state,
+    saveUser, currentUser,
+    borrowedBooks, loanHistory,
+    saveConversations, conversations,
     conversationQuery,
     notifications, loadNotificationsFromServer,
     loadBooksFromServer, loadCurrentUserFromServer, loadConversationsFromServer,

@@ -1,68 +1,12 @@
-export const initialBooks = [
-    {
-        id: 1, title: "Kürk Mantolu Madonna", author: "Sabahattin Ali", category: "Klasik", owner: "Sudenur Çakır", location: "Moda, İstanbul", lat: 40.9867, lon: 29.0238, description: "İç dünyası güçlü, kısa ama etkileyici bir roman.", color: "#d8b8a4", rating: 5, isAvailable: true, publisher: null,
-        publishYear: null,
-        language: null,
-        cover: null,
-
-        pageCount: null,
-        isbn: null,
-
-        favoriteCount: 0,
-        borrowCount: 0,
-        isFavorite: false,
-        viewCount: 0,
-
-        googleBooksId: null,
-
-        createdAt: Date.now()
-    },
-    {
-        id: 2, title: "Dune", author: "Frank Herbert", category: "Bilim Kurgu", owner: "Sudenur Çakır", location: "Moda, İstanbul", lat: 40.9881, lon: 29.0296, description: "Çöl gezegeninde geçen unutulmaz bir bilim kurgu klasiği.", color: "#a7c2b4", rating: 4, isAvailable: false, returnDate: "5 Ağustos", publisher: null,
-        publishYear: null,
-        language: null,
-        cover: null,
-
-        pageCount: null,
-        isbn: null,
-
-        favoriteCount: 0,
-        isFavorite: false,
-        borrowCount: 0,
-        viewCount: 0,
-
-        googleBooksId: null,
-
-        createdAt: null
-    },
-    {
-        id: 3, title: "Saatleri Ayarlama Enstitüsü", author: "Ahmet Hamdi Tanpınar", category: "Roman", owner: "Deniz Arslan", location: "Kadıköy, İstanbul", lat: 40.9913, lon: 29.0282, description: "Zaman, modernleşme ve mizah üzerine benzersiz bir eser.", color: "#f0c581", rating: 5, isAvailable: true, publisher: null,
-        publishYear: null,
-        language: null,
-        cover: null,
-
-        pageCount: null,
-        isbn: null,
-
-        favoriteCount: 0,
-        isFavorite: false,
-        borrowCount: 0,
-        viewCount: 0,
-
-        googleBooksId: null,
-
-        createdAt: null
-    }
-];
 export const categories = ["Tümü", "Roman", "Klasik", "Bilim Kurgu", "Polisiye", "Tarih", "Çocuk"];
+// Profil sunucudan yüklenene kadar kullanılan boş değerler
 export const defaultUser = {
-    name: "Sudenur Çakır",
-    bio: "Bilgisayar mühendisliği öğrencisiyim. Düzce ve çevresinde kitap takası yapabilir, kahve eşliğinde yeni dünyalar keşfedebiliriz.",
-    city: "İstanbul",
-    district: "Atakent",
-    genres: ["Roman", "Klasik"],
-    avatarSeed: "SÇ",
-    rating: 4.8
+    name: "",
+    bio: "",
+    city: "",
+    district: "",
+    genres: [],
+    avatarSeed: "?",
 };
 export const state = { view: "discover", query: "", category: "Tümü", books: [] };
 
@@ -175,12 +119,6 @@ export async function loadHistoryFromServer() {
 }
 
 
-export function saveBooks() {
-    // TODO(backend): Favoriler, view count, borrow count gibi alanlar
-    // backend'e taşındığında burası ilgili PATCH/PUT isteğini atacak.
-    // Şimdilik sadece localStorage'a yazmıyoruz (backend zaten kalıcı tutuyor),
-    // bu fonksiyon geçici olarak boş bırakıldı ki eski çağrılar hata vermesin.
-}
 export let currentUser = { ...defaultUser };
 
 export async function loadCurrentUserFromServer() {
@@ -218,62 +156,9 @@ export async function saveUser() {
         throw err;
     }
 }
-export const initialLoanHistory = [
-    { id: 1, title: "Kürk Mantolu Madonna", person: "Ahmet Yılmaz", date: "10 Haziran", returnDate: "18 Haziran", status: "returned", rating: 5, comment: "Kitap çok temizdi." },
-    { id: 2, title: "Dune", person: "Elif Demir", date: "Şu an onda", returnDate: null, status: "active", rating: null, comment: null }
-];
-export const initialBorrowedBooks = [
-    { id: 1, title: "1984", author: "George Orwell", owner: "Deniz Arslan", date: "2 Temmuz", returnDate: "9 Temmuz", status: "returned", myRating: null, color: "#c9d5c0" },
-    { id: 2, title: "Simyacı", author: "Paulo Coelho", owner: "Mert Kaya", date: "Şu an sende", returnDate: null, status: "active", myRating: null, color: "#e0c9a6" }
-];
-export const initialConversations = [
-    {
-        id: 1,
-        personName: "Ahmet Yılmaz",
-        initials: "AY",
-        bookTitle: "Kürk Mantolu Madonna",
-        lastMessage: "Kitabı bugün alabilir miyim?",
-        timestamp: Date.now() - 2 * 60 * 1000,
-        unreadCount: 3,
-        status: "pending",
-        messages: [
-            { sender: "them", text: "Merhaba, kitabınız hâlâ müsait mi?", timestamp: Date.now() - 20 * 60 * 1000 },
-            { sender: "me", text: "Merhaba, evet müsait!", timestamp: Date.now() - 15 * 60 * 1000 },
-            { sender: "them", text: "Kitabı bugün alabilir miyim?", timestamp: Date.now() - 2 * 60 * 1000 }
-        ]
-    },
-    {
-        id: 2,
-        personName: "Ayşe Kaya",
-        initials: "AK",
-        bookTitle: "Simyacı",
-        lastMessage: "Teşekkür ederim, görüşmek üzere.",
-        timestamp: Date.now() - 26 * 60 * 60 * 1000,
-        unreadCount: 0,
-        status: "completed",
-        messages: [
-            { sender: "them", text: "Kitabı iade etmek istiyorum, ne zaman uygun?", timestamp: Date.now() - 28 * 60 * 60 * 1000 },
-            { sender: "me", text: "Yarın saat 5 gibi uyar mı?", timestamp: Date.now() - 27 * 60 * 60 * 1000 },
-            { sender: "them", text: "Teşekkür ederim, görüşmek üzere.", timestamp: Date.now() - 26 * 60 * 60 * 1000 }
-        ]
-    }
-];
-export function loadBorrowedBooks() {
-    try { return JSON.parse(localStorage.getItem("kitap-komsu-borrowed-books")) || initialBorrowedBooks; }
-    catch { return initialBorrowedBooks; }
-}
-export function saveBorrowedBooks() { localStorage.setItem("kitap-komsu-borrowed-books", JSON.stringify(borrowedBooks)); }
-export let borrowedBooks = loadBorrowedBooks();
-export function loadLoanHistory() {
-    try { return JSON.parse(localStorage.getItem("kitap-komsu-loan-history")) || initialLoanHistory; }
-    catch { return initialLoanHistory; }
-}
-export function saveLoanHistory() { localStorage.setItem("kitap-komsu-loan-history", JSON.stringify(loanHistory)); }
-export let loanHistory = loadLoanHistory();
-export function loadConversations() {
-    try { return JSON.parse(localStorage.getItem("kitap-komsu-conversations")) || initialConversations; }
-    catch { return initialConversations; }
-}
+// Ödünç geçmişi sunucudan gelir (loadHistoryFromServer)
+export let borrowedBooks = [];
+export let loanHistory = [];
 export function saveConversations() { localStorage.setItem("kitap-komsu-conversations", JSON.stringify(conversations)); }
 // Sohbetler sunucudan gelir (loadConversationsFromServer); localStorage'daki eski kayıtlar kullanılmaz
 export let conversations = [];

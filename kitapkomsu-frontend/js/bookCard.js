@@ -1,4 +1,4 @@
-import { state, currentUser, saveBooks, categories } from './state.js';
+import { state, currentUser, categories } from './state.js';
 import { esc, modalRoot, toast } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
 import { coverImgHtml, safeColor, coverPickerHtml, initCoverPicker } from './covers.js';
