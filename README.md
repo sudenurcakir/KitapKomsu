@@ -2,6 +2,8 @@
 
 **Kitaplar raflarda değil, komşularda yaşasın.**
 
+[![Testler](https://github.com/sudenurcakir/KitapKomsu/actions/workflows/tests.yml/badge.svg)](https://github.com/sudenurcakir/KitapKomsu/actions/workflows/tests.yml)
+
 KitapKomşu, mahallendeki okurların paylaşmak istediği kitapları bulup ödünç isteyebildiğin, kendi kitaplarını da komşularınla paylaşabildiğin bir web uygulaması. Kitabı bul, sahibine yaz, buluşmayı planla, okuyup geri ver.
 
 🌐 **Canlı site: [kitapkomsu.onrender.com](https://kitapkomsu.onrender.com)**
@@ -117,6 +119,20 @@ uvicorn app.main:app --reload --port 8000
 
 `kitapkomsu-frontend/index.html` dosyasını VS Code'da **Live Server** ile aç. Adres çubuğunda `http://127.0.0.1:5500` olmalı. `localhost` yazıyorsa `127.0.0.1` ile değiştir; API yalnızca `FRONTEND_ORIGIN`'deki adrese izin verir.
 
+### 3. Testler
+
+Backend için 44 otomatik test var ([`kitapkomsu-backend/tests/`](kitapkomsu-backend/tests)). Kayıt ve giriş, kitap işlemleri ve yetki kontrolleri, XSS'e karşı doğrulama, konum gizliliği, ödünç alma akışının tüm adımları, mesajlaşma, bildirimler, canlı güncelleme ve CORS'u kapsıyor.
+
+Testler gerçek veritabanına yanlışlıkla dokunmasın diye **yalnızca ayrı bir test veritabanı verildiğinde** çalışır:
+
+```bash
+cd kitapkomsu-backend
+pip install -r requirements-dev.txt
+TEST_DATABASE_URL=postgresql://kullanici:sifre@localhost:5432/kitapkomsu_test pytest
+```
+
+GitHub'a her gönderimde [GitHub Actions](.github/workflows/tests.yml) sıfırdan boş bir PostgreSQL açıp testleri çalıştırır, ayrıca arayüzdeki tüm JavaScript dosyalarını sözdizimi hatasına karşı denetler.
+
 ---
 
 ## 🚀 Yayına alma (Render + Neon)
@@ -173,7 +189,10 @@ KitapKomsu/
 │
 ├── kitapkomsu-backend/
 │   ├── requirements.txt
+│   ├── requirements-dev.txt  # testler için (pytest, httpx)
 │   ├── .python-version
+│   ├── tests/                # otomatik testler
+│   ├── pytest.ini
 │   └── app/
 │       ├── main.py           # FastAPI uygulaması, CORS
 │       ├── db/
@@ -183,5 +202,6 @@ KitapKomsu/
 │       ├── models/schemas.py   # istek/yanıt şemaları ve doğrulamalar
 │       └── routers/          # auth, books, conversations, notifications, settings, live
 │
+├── .github/workflows/tests.yml  # GitHub Actions: her gönderimde testler
 └── docs/ekran-goruntuleri/
 ```
