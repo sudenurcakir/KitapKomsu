@@ -130,19 +130,28 @@ def delete_me(current_user: dict = Depends(get_current_user)):
     cursor = conn.cursor()
     uid = current_user["id"]
 
-    conv_rows = cursor.execute(
-        "SELECT id FROM conversations WHERE owner_id = %s OR requester_id = %s", (uid, uid)
-    ).fetchall()
-    conv_ids = [r["id"] for r in conv_rows]
+    # PostgreSQL yabancı anahtarları denetlediği için silme sırası önemli:
+    # önce başka tablolara referans veren satırlar, en son kullanıcının kendisi.
+    my_convs = "SELECT id FROM conversations WHERE owner_id = %s OR requester_id = %s"
+    my_books = "SELECT id FROM books WHERE owner_id = %s"
 
-    if conv_ids:
-        placeholders = ",".join("%s" for _ in conv_ids)
-        cursor.execute(f"DELETE FROM messages WHERE conversation_id IN ({placeholders})", conv_ids)
-        cursor.execute(f"DELETE FROM conversations WHERE id IN ({placeholders})", conv_ids)
-
-    cursor.execute("DELETE FROM messages WHERE sender_id = %s", (uid,))
-    cursor.execute("DELETE FROM favorites WHERE user_id = %s", (uid,))
-    cursor.execute("DELETE FROM notifications WHERE user_id = %s", (uid,))
+    cursor.execute(
+        f"""DELETE FROM notifications
+            WHERE user_id = %s
+               OR related_conversation_id IN ({my_convs})
+               OR related_book_id IN ({my_books})""",
+        (uid, uid, uid, uid),
+    )
+    cursor.execute(
+        f"DELETE FROM messages WHERE conversation_id IN ({my_convs}) OR sender_id = %s",
+        (uid, uid, uid),
+    )
+    # Kullanıcının kitaplarına başkalarının açtığı sohbetler de owner_id = uid olduğu için burada silinir
+    cursor.execute("DELETE FROM conversations WHERE owner_id = %s OR requester_id = %s", (uid, uid))
+    cursor.execute(
+        f"DELETE FROM favorites WHERE user_id = %s OR book_id IN ({my_books})",
+        (uid, uid),
+    )
     cursor.execute("DELETE FROM user_settings WHERE user_id = %s", (uid,))
     cursor.execute("DELETE FROM books WHERE owner_id = %s", (uid,))
     cursor.execute("DELETE FROM users WHERE id = %s", (uid,))

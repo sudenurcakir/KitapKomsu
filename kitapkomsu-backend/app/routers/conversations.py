@@ -52,11 +52,11 @@ def notify_conversation_participants(cursor, conversation_id, owner_id, owner_na
 
 
 def get_participant_names(cursor, conv):
-    owner = cursor.execute("SELECT name FROM users WHERE id = ?", (conv["owner_id"],)).fetchone()
-    requester = cursor.execute("SELECT name FROM users WHERE id = ?", (conv["requester_id"],)).fetchone()
+    owner = cursor.execute("SELECT name FROM users WHERE id = %s", (conv["owner_id"],)).fetchone()
+    requester = cursor.execute("SELECT name FROM users WHERE id = %s", (conv["requester_id"],)).fetchone()
     book_title = None
     if conv["book_id"]:
-        book = cursor.execute("SELECT title FROM books WHERE id = ?", (conv["book_id"],)).fetchone()
+        book = cursor.execute("SELECT title FROM books WHERE id = %s", (conv["book_id"],)).fetchone()
         book_title = book["title"] if book else None
     return (owner["name"] if owner else "Kullanıcı"), (requester["name"] if requester else "Kullanıcı"), book_title
 
@@ -307,7 +307,7 @@ def create_conversation(data: ConversationCreate, current_user: dict = Depends(g
         "prompt",
         {"action": "respond_request"}
     )
-    owner_row = cursor.execute("SELECT name FROM users WHERE id = ?", (book["owner_id"],)).fetchone()
+    owner_row = cursor.execute("SELECT name FROM users WHERE id = %s", (book["owner_id"],)).fetchone()
     owner_name = owner_row["name"] if owner_row else "Kullanıcı"
     notify_conversation_participants(
         cursor, new_conv_id,
@@ -440,7 +440,7 @@ def accept_request(conversation_id: int, current_user: dict = Depends(get_curren
     )
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (conversation_id,)).fetchone()
     conn.close()
     return row_to_conversation(row)
 
@@ -470,7 +470,7 @@ def reject_request(conversation_id: int, current_user: dict = Depends(get_curren
     )
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (conversation_id,)).fetchone()
     conn.close()
     return row_to_conversation(row)
 
@@ -573,7 +573,7 @@ def mark_delivered(conversation_id: int, current_user: dict = Depends(get_curren
     )
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (conversation_id,)).fetchone()
     conn.close()
     return row_to_conversation(row)
 
@@ -600,7 +600,7 @@ def start_return(conversation_id: int, current_user: dict = Depends(get_current_
     )
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (conversation_id,)).fetchone()
     conn.close()
     return row_to_conversation(row)
 
@@ -627,7 +627,7 @@ def complete_return(conversation_id: int, current_user: dict = Depends(get_curre
     )
     conn.commit()
 
-    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = ?", (conversation_id,)).fetchone()
+    row = conn.execute(CONVERSATION_LIST_QUERY + " WHERE c.id = %s", (conversation_id,)).fetchone()
     conn.close()
     return row_to_conversation(row)
 
