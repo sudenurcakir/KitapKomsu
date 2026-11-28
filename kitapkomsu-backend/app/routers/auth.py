@@ -7,7 +7,7 @@ from jose import jwt
 from passlib.context import CryptContext
 
 from app.db.database import get_connection
-from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate, PasswordResetRequest
+from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate, PasswordChangeRequest
 from app.middleware.auth import get_current_user
 
 
@@ -19,6 +19,7 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 JWT_SECRET = os.getenv("JWT_SECRET", "gelistirme-icin-varsayilan-anahtar")
 JWT_ALGORITHM = "HS256"
 TOKEN_EXPIRE_DAYS = 7
+MIN_PASSWORD_LENGTH = 6
 
 
 def create_token(user_id: int) -> str:
@@ -29,6 +30,9 @@ def create_token(user_id: int) -> str:
 
 @router.post("/register", response_model=AuthResponse)
 def register(data: RegisterRequest):
+    if len(data.password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -160,26 +164,27 @@ def delete_me(current_user: dict = Depends(get_current_user)):
     conn.close()
     return {"success": True}
 
-@router.post("/reset-password", response_model=AuthResponse)
-def reset_password(data: PasswordResetRequest):
+@router.post("/change-password")
+def change_password(data: PasswordChangeRequest, current_user: dict = Depends(get_current_user)):
+    """Giriş yapmış kullanıcı, mevcut şifresini doğrulayarak şifresini değiştirir."""
+    if len(data.new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Yeni şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
+
     conn = get_connection()
     cursor = conn.cursor()
 
     user = cursor.execute(
-        "SELECT id FROM users WHERE email = %s", (data.email,)
+        "SELECT password_hash FROM users WHERE id = %s", (current_user["id"],)
     ).fetchone()
 
-    if not user:
+    if not user or not pwd_context.verify(data.current_password, user["password_hash"]):
         conn.close()
-        raise HTTPException(status_code=404, detail="Bu e-posta ile kayıtlı bir hesap bulunamadı.")
+        raise HTTPException(status_code=400, detail="Mevcut şifre hatalı.")
 
-    new_hash = pwd_context.hash(data.new_password)
     cursor.execute(
         "UPDATE users SET password_hash = %s WHERE id = %s",
-        (new_hash, user["id"])
+        (pwd_context.hash(data.new_password), current_user["id"]),
     )
     conn.commit()
     conn.close()
-
-    token = create_token(user["id"])
-    return AuthResponse(success=True, token=token)
+    return {"success": True}

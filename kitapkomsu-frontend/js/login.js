@@ -1,5 +1,5 @@
 import { currentUser } from './state.js';
-import { login, register, resetPassword } from './session.js';
+import { login, register } from './session.js';
 
 export function renderLoginScreen(onSuccess) {
     const app = document.querySelector(".app");
@@ -75,10 +75,6 @@ export function renderLoginScreen(onSuccess) {
             <button type="submit" class="button primary" id="login-submit-btn">Giriş Yap</button>
         </form>
 
-        <p class="login-switch" id="login-forgot-row">
-            <button type="button" id="login-forgot-btn">Şifremi unuttum</button>
-        </p>
-
         <p class="login-switch">
             <span id="login-switch-text">Hesabın yok mu?</span>
             <button type="button" id="login-switch-btn">Kayıt ol</button>
@@ -90,7 +86,7 @@ export function renderLoginScreen(onSuccess) {
     document.body.appendChild(gate);
     if (typeof lucide !== 'undefined') lucide.createIcons();
 
-    let mode = "login"; // "login" | "register" | "reset"
+    let mode = "login"; // "login" | "register"
 
     const form = document.getElementById("login-form");
     const errorBox = document.getElementById("login-error");
@@ -99,12 +95,8 @@ export function renderLoginScreen(onSuccess) {
     const subtitle = document.getElementById("login-subtitle");
     const nameField = document.getElementById("login-name-field");
     const nameInput = form.querySelector('input[name="name"]');
-    const passwordLabel = form.querySelector('input[name="password"]').closest("label");
-    const passwordInput = form.querySelector('input[name="password"]');
     const switchText = document.getElementById("login-switch-text");
     const switchBtn = document.getElementById("login-switch-btn");
-    const forgotRow = document.getElementById("login-forgot-row");
-    const forgotBtn = document.getElementById("login-forgot-btn");
 
     function setMode(newMode) {
         mode = newMode;
@@ -115,43 +107,22 @@ export function renderLoginScreen(onSuccess) {
             subtitle.textContent = "Komşularınla kitap paylaşmaya başla.";
             nameField.style.display = "grid";
             nameInput.setAttribute("required", "required");
-            passwordLabel.firstChild.textContent = "Şifre";
-            passwordInput.placeholder = "••••••••";
             submitBtn.textContent = "Kayıt Ol";
             switchText.textContent = "Zaten hesabın var mı?";
             switchBtn.textContent = "Giriş yap";
-            forgotRow.style.display = "none";
-        } else if (mode === "reset") {
-            title.textContent = "Şifreni Sıfırla";
-            subtitle.textContent = "E-postanı ve yeni şifreni gir.";
-            nameField.style.display = "none";
-            nameInput.removeAttribute("required");
-            passwordLabel.firstChild.textContent = "Yeni Şifre";
-            passwordInput.placeholder = "Yeni şifreni gir";
-            submitBtn.textContent = "Şifreyi Sıfırla";
-            switchText.textContent = "Şifreni hatırladın mı?";
-            switchBtn.textContent = "Giriş yap";
-            forgotRow.style.display = "none";
         } else {
             title.textContent = "Hoş Geldin!";
             subtitle.textContent = "Kitap dünyana devam etmek için giriş yap.";
             nameField.style.display = "none";
             nameInput.removeAttribute("required");
-            passwordLabel.firstChild.textContent = "Şifre";
-            passwordInput.placeholder = "••••••••";
             submitBtn.textContent = "Giriş Yap";
             switchText.textContent = "Hesabın yok mu?";
             switchBtn.textContent = "Kayıt ol";
-            forgotRow.style.display = "";
         }
     }
 
     switchBtn.addEventListener("click", () => {
         setMode(mode === "login" ? "register" : "login");
-    });
-
-    forgotBtn.addEventListener("click", () => {
-        setMode("reset");
     });
 
     form.addEventListener("submit", async (e) => {
@@ -162,8 +133,8 @@ export function renderLoginScreen(onSuccess) {
         const email = formData.get("email").trim();
         const password = formData.get("password");
 
-        const loadingLabel = { register: "Kayıt olunuyor...", reset: "Sıfırlanıyor...", login: "Giriş yapılıyor..." }[mode];
-        const idleLabel = { register: "Kayıt Ol", reset: "Şifreyi Sıfırla", login: "Giriş Yap" }[mode];
+        const loadingLabel = { register: "Kayıt olunuyor...", login: "Giriş yapılıyor..." }[mode];
+        const idleLabel = { register: "Kayıt Ol", login: "Giriş Yap" }[mode];
 
         submitBtn.disabled = true;
         submitBtn.textContent = loadingLabel;
@@ -180,8 +151,6 @@ export function renderLoginScreen(onSuccess) {
                     return;
                 }
                 result = await register({ name, email, password });
-            } else if (mode === "reset") {
-                result = await resetPassword(email, password);
             } else {
                 result = await login({ email, password });
             }

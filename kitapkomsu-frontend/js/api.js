@@ -185,10 +185,10 @@ export async function deleteAccountApi() {
         method: "DELETE"
     });
 }
-export async function resetPasswordApi(email, newPassword) {
-    return apiFetch("/api/auth/reset-password", {
+export async function changePasswordApi(currentPassword, newPassword) {
+    return apiFetch("/api/auth/change-password", {
         method: "POST",
-        body: JSON.stringify({ email, new_password: newPassword })
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
     });
 }
 export async function deleteBookApi(bookId) {

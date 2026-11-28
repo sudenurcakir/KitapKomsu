@@ -1,5 +1,5 @@
 import { content, toast } from './utils.js';
-import { fetchSettings, updateSettingsApi, deleteAccountApi } from './api.js';
+import { fetchSettings, updateSettingsApi, deleteAccountApi, changePasswordApi } from './api.js';
 import { logout } from './session.js';
 
 const defaultSettings = {
@@ -95,6 +95,19 @@ export function renderSettings() {
             padding:9px 14px; border-radius:9px; font-weight:700; font-size:.82rem;
         }
         .settings-danger-btn:hover { background:#f3ded4; }
+        .settings-password-form { display:grid; gap:12px; margin-top:14px; }
+        .settings-password-form label { display:grid; gap:6px; font-size:.84rem; font-weight:700; color:#49665d; }
+        .settings-password-form input {
+            border:1px solid var(--line); border-radius:9px; padding:10px 12px;
+            background:var(--paper); color:var(--ink); outline:0;
+        }
+        .settings-password-form input:focus { border-color: var(--green); }
+        .settings-password-form .button { justify-self:start; }
+        .settings-password-error {
+            display:none; background:#f8ece7; border:1px solid rgba(155,74,41,.25);
+            color:#9b4a29; font-size:.82rem; padding:9px 12px; border-radius:9px;
+        }
+        .settings-password-error.show { display:block; }
     </style>
 
     <div class="settings-wrapper">
@@ -131,6 +144,22 @@ export function renderSettings() {
         <div class="pcard">
             <h2 class="section-title"><i data-lucide="user-cog"></i> Hesap Tercihleri</h2>
             ${toggleRow('account-digest', 'E-posta özeti', settings.account.emailDigest, 'Haftalık aktivite özetini e-posta ile al.')}
+        </div>
+        <div class="pcard">
+            <h2 class="section-title"><i data-lucide="key-round"></i> Şifre Değiştir</h2>
+            <form class="settings-password-form" id="settings-password-form">
+                <div class="settings-password-error" id="settings-password-error"></div>
+                <label>Mevcut şifre
+                    <input type="password" name="current" required autocomplete="current-password">
+                </label>
+                <label>Yeni şifre
+                    <input type="password" name="new" required minlength="6" autocomplete="new-password" placeholder="En az 6 karakter">
+                </label>
+                <label>Yeni şifre (tekrar)
+                    <input type="password" name="confirm" required minlength="6" autocomplete="new-password">
+                </label>
+                <button type="submit" class="button primary" id="settings-password-btn">Şifreyi Değiştir</button>
+            </form>
         </div>
         <div class="pcard settings-danger-card">
             <h2 class="section-title" style="color:#9b4a29;"><i data-lucide="alert-triangle"></i> Tehlikeli Bölge</h2>
@@ -176,6 +205,36 @@ export function renderSettings() {
             settings.privacy.profileVisibility = previousValue;
             e.target.value = previousValue;
             toast('Ayar kaydedilemedi: ' + err.message);
+        }
+    });
+
+    document.getElementById('settings-password-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const errorBox = document.getElementById('settings-password-error');
+        const btn = document.getElementById('settings-password-btn');
+        const current = form.elements.current.value;
+        const next = form.elements.new.value;
+        errorBox.classList.remove('show');
+
+        if (next !== form.elements.confirm.value) {
+            errorBox.textContent = 'Yeni şifreler birbiriyle eşleşmiyor.';
+            errorBox.classList.add('show');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Değiştiriliyor...';
+        try {
+            await changePasswordApi(current, next);
+            form.reset();
+            toast('Şifren değiştirildi.');
+        } catch (err) {
+            errorBox.textContent = err.message;
+            errorBox.classList.add('show');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Şifreyi Değiştir';
         }
     });
 

@@ -179,6 +179,6 @@ class NotificationOut(BaseModel):
     read: bool
     created_at: int
 
-class PasswordResetRequest(BaseModel):
-    email: EmailStr
+class PasswordChangeRequest(BaseModel):
+    current_password: str
     new_password: str
