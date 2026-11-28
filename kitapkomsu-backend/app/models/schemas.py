@@ -73,10 +73,7 @@ class BookUpdate(BaseModel):
     color: str | None = None
     cover: str | None = None
     is_available: bool | None = None
-    is_favorite: bool | None = None
-    view_count: int | None = None
-    favorite_count: int | None = None
-    borrow_count: int | None = None
+    # Sayaçlar (görüntülenme, favori, ödünç) burada yok: onları sadece sunucu artırır.
 
 class UserProfileOut(BaseModel):
     id: int

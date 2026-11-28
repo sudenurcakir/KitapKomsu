@@ -1,6 +1,6 @@
 import { state, currentUser, saveBooks, categories } from './state.js';
 import { esc, modalRoot, toast } from './utils.js';
-import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi } from './api.js';
+import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
 
 export function bookCard(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
@@ -33,9 +33,15 @@ export function bookModal(book) {
         toast("Bu kitap artık mevcut değil.");
         return;
     }
-    book.viewCount = (book.viewCount || 0) + 1;
-    updateBook(book.id, { view_count: book.viewCount }).catch(err => console.error("View count güncellenemedi:", err));
     renderBookModal(book);
+    // Sayacı sunucu artırır; dönen gerçek sayıyı ekrana yazarız
+    registerBookView(book.id)
+        .then(({ view_count }) => {
+            book.viewCount = view_count;
+            const el = document.querySelector(`[data-view-count-for="${book.id}"]`);
+            if (el) el.textContent = view_count;
+        })
+        .catch(err => console.error("Görüntülenme sayısı güncellenemedi:", err));
 }
 export function renderBookModal(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
@@ -94,7 +100,7 @@ export function renderBookModal(book) {
                     <div class="book-stats">
                         <div>
                             <i data-lucide="eye"></i>
-                            <strong>${book.viewCount || 0}</strong>
+                            <strong data-view-count-for="${book.id}">${book.viewCount || 0}</strong>
                             <span>Görüntülenme</span>
                         </div>
                         <div>

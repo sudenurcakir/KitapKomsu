@@ -42,6 +42,10 @@ export async function updateBook(bookId, updates) {
         body: JSON.stringify(updates)
     });
 }
+export async function registerBookView(bookId) {
+    return apiFetch(`/api/books/${bookId}/view`, { method: "POST" });
+}
+
 export async function toggleBookFavorite(bookId) {
     return apiFetch(`/api/books/${bookId}/favorite`, {
         method: "POST"

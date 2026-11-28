@@ -139,14 +139,6 @@ def get_book(book_id: int, current_user: dict | None = Depends(get_current_user_
 from app.models.schemas import BookCreate, BookOut, BookUpdate  # üstteki import satırını güncelle
 
 
-# view_count dışındaki tüm alanlar sadece kitabın sahibi tarafından değiştirilebilir.
-# view_count herkese açık bırakılıyor çünkü kitabı görüntüleyen herkes sayaç artırabilmeli.
-OWNER_ONLY_FIELDS = {
-    "title", "author", "category", "location", "lat", "lon",
-    "description", "color", "cover", "is_available",
-    "favorite_count", "borrow_count",
-}
-
 
 @router.patch("/{book_id}", response_model=BookOut)
 def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get_current_user)):
@@ -164,7 +156,7 @@ def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get
         conn.close()
         raise HTTPException(status_code=400, detail="Güncellenecek alan gönderilmedi.")
 
-    if existing["owner_id"] != current_user["id"] and OWNER_ONLY_FIELDS.intersection(updates.keys()):
+    if existing["owner_id"] != current_user["id"]:
         conn.close()
         raise HTTPException(status_code=403, detail="Bu kitabı değiştirme yetkin yok.")
 
@@ -178,6 +170,30 @@ def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get
     conn.close()
 
     return row_to_book_out(row, viewer_id=current_user["id"])
+
+@router.post("/{book_id}/view")
+def register_view(book_id: int, current_user: dict | None = Depends(get_current_user_optional)):
+    """Kitap detayı açıldığında görüntülenme sayısını sunucuda 1 artırır.
+    Sahibinin kendi kitabına bakması sayılmaz."""
+    conn = get_connection()
+    viewer_id = current_user["id"] if current_user else None
+    row = conn.execute(
+        """
+        UPDATE books SET view_count = COALESCE(view_count, 0) + 1
+        WHERE id = %s AND owner_id IS DISTINCT FROM %s
+        RETURNING view_count
+        """,
+        (book_id, viewer_id),
+    ).fetchone()
+    if row is None:
+        row = conn.execute("SELECT view_count FROM books WHERE id = %s", (book_id,)).fetchone()
+    conn.commit()
+    conn.close()
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
+    return {"view_count": row["view_count"] or 0}
+
 
 @router.post("/{book_id}/favorite", response_model=BookOut)
 def toggle_favorite(book_id: int, current_user: dict = Depends(get_current_user)):
