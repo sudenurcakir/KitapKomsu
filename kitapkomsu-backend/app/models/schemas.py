@@ -1,4 +1,31 @@
-from pydantic import BaseModel, EmailStr
+import re
+from pydantic import BaseModel, EmailStr, field_validator
+
+_COVER_RE = re.compile(r"^https://[^\s\"'<>]+$")
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+
+
+class _BookFieldsMixin:
+    """Kapak ve renk sayfaya yazıldığı için sadece güvenli değerlere izin veriyoruz."""
+
+    @field_validator("cover", check_fields=False)
+    @classmethod
+    def _check_cover(cls, v):
+        if v is None or v.strip() == "":
+            return None  # boş = kapaksız
+        v = v.strip()
+        if len(v) > 500 or not _COVER_RE.match(v):
+            raise ValueError("Kapak, https:// ile başlayan geçerli bir resim adresi olmalı.")
+        return v
+
+    @field_validator("color", check_fields=False)
+    @classmethod
+    def _check_color(cls, v):
+        if v is None:
+            return v
+        if not _COLOR_RE.match(v):
+            raise ValueError("Renk #a1b2c3 biçiminde olmalı.")
+        return v
 
 
 class RegisterRequest(BaseModel):
@@ -27,7 +54,7 @@ class AuthResponse(BaseModel):
     token: str | None = None
     message: str | None = None
 
-class BookCreate(BaseModel):
+class BookCreate(_BookFieldsMixin, BaseModel):
     title: str
     author: str
     category: str | None = None
@@ -61,7 +88,7 @@ class BookOut(BaseModel):
     created_at: int
     is_favorite: bool = False
 
-class BookUpdate(BaseModel):
+class BookUpdate(_BookFieldsMixin, BaseModel):
     # Hepsi opsiyonel — sadece gönderilen alanlar güncellenecek
     title: str | None = None
     author: str | None = None

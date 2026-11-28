@@ -13,7 +13,8 @@ import {
 } from './state.js';
 import { openBadgesModal, computeBadgeContext, badgeIsEarned, badgeCatalog, getBadgeTierInfo, genreIcons, categoryIcons, tierMeta, rarityLabels } from './badges.js';
 import { esc, parseTurkishDate, modalRoot, toast, content } from './utils.js';
-import { bookCard, bookModal, renderBookModal, toggleFavorite, fetchBookCover, addModal, mapUrl, editBookModal, deleteBookConfirm } from './bookCard.js';
+import { bookCard, bookModal, renderBookModal, toggleFavorite, addModal, mapUrl, editBookModal, deleteBookConfirm } from './bookCard.js';
+import { coverImgHtml, safeColor } from './covers.js';
 import { renderMap } from './mapView.js';
 import {
     timeAgo, clockTime, dateLabel, groupMessagesByDate,
@@ -321,8 +322,9 @@ ${currentUser.genres && currentUser.genres.length ? `
 ${myBooks.length ? myBooks.map(book => `
 <div class="item-row" style="cursor:pointer" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">
     <div style="display:flex; align-items:center; gap:12px;">
-        <div class="row-cover" style="--cover:${book.color}">
-            ${book.cover ? `<img src="${book.cover}" alt="">` : '📖'}
+        <div class="row-cover" style="--cover:${safeColor(book.color)}">
+            📖
+            ${coverImgHtml(book.cover)}
         </div>
         <div>
             <div class="book-title">${esc(book.title)}</div>
@@ -371,7 +373,7 @@ ${loanHistory.length ? loanHistory.map((loan, index) => `
     ${borrowedBooks.length ? borrowedBooks.map(item => `
         <div class="item-row" style="cursor:pointer" onclick="borrowedDetailModal(borrowedBooks.find(b => b.id === ${item.id}))">
             <div style="display:flex; align-items:center; gap:12px;">
-                <div class="row-cover" style="--cover:${item.color}">📖</div>
+                <div class="row-cover" style="--cover:${safeColor(item.color)}">📖</div>
                 <div>
                     <div class="book-title">${esc(item.title)}</div>
                     <div class="book-author">${esc(item.owner)} · ${esc(item.date)}</div>
@@ -393,8 +395,9 @@ ${loanHistory.length ? loanHistory.map((loan, index) => `
             ${favorites.length ? `<div class="favorites-grid">
                 ${favorites.map(book => `
                     <div class="book-card-small" style="cursor:pointer" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">
-                        <div class="cover" style="--cover:${book.color}">
-    ${book.cover ? `<img src="${book.cover}" style="width:100%;height:100%;object-fit:cover;">` : '📖'}
+                        <div class="cover" style="--cover:${safeColor(book.color)}">
+    📖
+    ${coverImgHtml(book.cover, { className: "cover-img fill" })}
 </div>
                         <div class="body">
                             <div class="book-title">${esc(book.title)}</div>

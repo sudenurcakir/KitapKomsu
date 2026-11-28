@@ -2994,3 +2994,141 @@ footer {
         font-size: .62rem;
     }
 }
+/* ---------- Kitap kapakları ---------- */
+/* Resim, arkadaki yedeğin (📖 / renkli kutu) üstünde durur; yüklenemezse kendini kaldırır */
+.cover > .cover-img {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.cover > .cover-img.fill {
+    object-fit: cover;
+}
+
+.cover .available {
+    z-index: 2;
+}
+
+.row-cover {
+    position: relative;
+}
+
+.row-cover img {
+    position: absolute;
+    inset: 0;
+}
+
+/* ---------- Kapak seçici (kitap ekle / düzenle) ---------- */
+.cover-picker {
+    display: grid;
+    gap: 8px;
+}
+
+.cover-picker-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    font-weight: 700;
+    font-size: .9rem;
+}
+
+.cover-picker-head small {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: .82rem;
+}
+
+.cover-picker-grid {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+    scroll-snap-type: x proximity;
+}
+
+.cover-option {
+    position: relative;
+    flex: 0 0 auto;
+    width: 66px;
+    height: 98px;
+    padding: 0;
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--sage);
+    cursor: pointer;
+    scroll-snap-align: start;
+    transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+
+.cover-option img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cover-option:hover {
+    transform: translateY(-2px);
+}
+
+.cover-option.selected {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(36, 92, 77, .22);
+}
+
+.cover-option.selected::after {
+    content: "✓";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #fff;
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+.cover-option.cover-none {
+    display: grid;
+    place-content: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 1.4rem;
+}
+
+.cover-option.cover-none small {
+    font-size: .68rem;
+}
+
+/* Kapak adayı yüklenirken hafif parlayan iskelet */
+.cover-option.loading {
+    background: linear-gradient(100deg, var(--sage) 30%, #eef4ec 50%, var(--sage) 70%);
+    background-size: 200% 100%;
+    animation: cover-shimmer 1.2s linear infinite;
+}
+
+.cover-option.loading img {
+    opacity: 0;
+}
+
+.cover-option img {
+    transition: opacity .2s;
+}
+
+@keyframes cover-shimmer {
+    to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cover-option.loading { animation: none; }
+}

@@ -1,16 +1,16 @@
 import { state, currentUser, saveBooks, categories } from './state.js';
 import { esc, modalRoot, toast } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
+import { coverImgHtml, safeColor, coverPickerHtml, initCoverPicker } from './covers.js';
 
 export function bookCard(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
     return `
     <article class="book">
-        <div class="cover" style="--cover:${book.color}">
+        <div class="cover" style="--cover:${safeColor(book.color)}">
             <span class="available">${statusText}</span>
-            ${book.cover
-            ? `<img src="${book.cover}" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; padding:0px;">`
-            : '📖'}
+            📖
+            ${coverImgHtml(book.cover, { alt: book.title, className: "cover-img" })}
         </div>
         <div class="book-main">
             <span class="chip">${esc(book.category)}</span>
@@ -54,10 +54,10 @@ export function renderBookModal(book) {
             <span class="eyebrow">${statusText}</span>
             
             <div class="detail">
-                ${book.cover
-            ? `<img src="${book.cover}" class="book-cover-img" alt="${esc(book.title)}">`
-            : `<div class="cover" style="--cover:${book.color}"><i data-lucide="book"></i></div>`
-        }
+                <div class="cover" style="--cover:${safeColor(book.color)}">
+                    <i data-lucide="book"></i>
+                    ${coverImgHtml(book.cover, { alt: book.title, className: "cover-img" })}
+                </div>
                 <div>
                     <span class="chip">${esc(book.category)}</span>
                     <h2>${esc(book.title)}</h2>
@@ -203,34 +203,24 @@ export async function toggleFavorite(btn, bookTitle) {
         if (btn) btn.disabled = false;
     }
 }
-export async function fetchBookCover(title, author) {
-    try {
-        const query = encodeURIComponent(`${title} ${author}`);
-        const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=1`);
-
-        if (res.status === 429) {
-            console.warn("Google Books API rate limit aşıldı, kapak olmadan devam ediliyor.");
-            return null;
-        }
-
-        const data = await res.json();
-        const thumbnail = data.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
-        return thumbnail ? thumbnail.replace("http://", "https://") : null;
-    } catch (err) {
-        console.error("Kapak çekilemedi:", err);
-        return null;
-    }
-}
 export function addModal() {
-    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kütüphanene ekle</span><h2>Bir kitabını paylaş</h2><p>Bilgiler yalnızca bu tarayıcıda saklanır.</p><form class="form two" id="add-form"><label>Kitabın adı<input required name="title" placeholder="Örn. Simyacı" /></label><label>Yazar<input required name="author" placeholder="Örn. Paulo Coelho" /></label><label>Kategori<select name="category">${categories.slice(1).map(category => `<option>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" placeholder="Örn. Beşiktaş, İstanbul" /></label><label class="wide">Kısa açıklama<textarea name="description" placeholder="Kitap hakkında birkaç cümle..."></textarea></label><button class="button primary wide">Kitabı paylaş</button></form></section></div>`;
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kütüphanene ekle</span><h2>Bir kitabını paylaş</h2><p>Paylaştığın kitap mahallendeki okurlara görünür. Tam adresin değil, yalnızca yaklaşık konumun gösterilir.</p><form class="form two" id="add-form"><label>Kitabın adı<input required name="title" placeholder="Örn. Simyacı" /></label><label>Yazar<input required name="author" placeholder="Örn. Paulo Coelho" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" placeholder="Örn. Beşiktaş, İstanbul" /></label><label class="wide">Kısa açıklama<textarea name="description" placeholder="Kitap hakkında birkaç cümle..."></textarea></label><button class="button primary wide">Kitabı paylaş</button></form></section></div>`;
     document.querySelector("[data-close]").addEventListener("click", closeModal);
-    document.querySelector("#add-form").addEventListener("submit", async event => {
+    const addForm = document.querySelector("#add-form");
+    const coverPicker = initCoverPicker(addForm);
+    addForm.addEventListener("submit", async event => {
         event.preventDefault();
+        const submitBtn = event.currentTarget.querySelector(".button.primary");
+        if (submitBtn.disabled) return;
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Ekleniyor...";
         const data = Object.fromEntries(new FormData(event.currentTarget));
 
-        toast("Kitap ekleniyor, konumun ve kapak aranıyor...");
+        toast("Kitap ekleniyor...");
 
-        const cover = await fetchBookCover(data.title, data.author);
+        // Kullanıcı kapak aramasının bitmesini beklemeden gönderdiyse aramayı tamamla
+        await coverPicker.ready();
+        const cover = coverPicker.getSelected();
 
         let lat = 41.0082;
         let lon = 28.9784;
@@ -287,25 +277,31 @@ export function addModal() {
             closeModal();
             state.view = "discover";
             render();
-            toast(cover ? "Kitabın kapağıyla birlikte eklendi." : "Kitabın eklendi (kapak bulunamadı).");
+            toast(cover ? "Kitabın kapağıyla birlikte eklendi." : "Kitabın eklendi.");
         } catch (err) {
             toast("Kitap eklenemedi: " + err.message);
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Kitabı paylaş";
         }
     });
 }
 export function mapUrl(book) { return `https://www.openstreetmap.org/?mlat=${book.lat}&mlon=${book.lon}#map=16/${book.lat}/${book.lon}`; }
 export function editBookModal(book) {
-    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kitabını düzenle</span><h2>${esc(book.title)}</h2><form class="form two" id="edit-book-form"><label>Kitabın adı<input required name="title" value="${esc(book.title)}" /></label><label>Yazar<input required name="author" value="${esc(book.author)}" /></label><label>Kategori<select name="category">${categories.slice(1).map(category => `<option ${category === book.category ? 'selected' : ''}>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" value="${esc(book.location)}" /></label><label class="wide">Kısa açıklama<textarea name="description">${esc(book.description || "")}</textarea></label><div class="modal-actions wide"><button type="button" class="button secondary" data-close>Vazgeç</button><button class="button primary">Kaydet</button></div></form></section></div>`;
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kitabını düzenle</span><h2>${esc(book.title)}</h2><form class="form two" id="edit-book-form"><label>Kitabın adı<input required name="title" value="${esc(book.title)}" /></label><label>Yazar<input required name="author" value="${esc(book.author)}" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option ${category === book.category ? 'selected' : ''}>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" value="${esc(book.location)}" /></label><label class="wide">Kısa açıklama<textarea name="description">${esc(book.description || "")}</textarea></label><div class="modal-actions wide"><button type="button" class="button secondary" data-close>Vazgeç</button><button class="button primary">Kaydet</button></div></form></section></div>`;
 
     document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closeModal));
 
-    document.querySelector("#edit-book-form").addEventListener("submit", async event => {
+    const editForm = document.querySelector("#edit-book-form");
+    const coverPicker = initCoverPicker(editForm, { initialCover: book.cover });
+
+    editForm.addEventListener("submit", async event => {
         event.preventDefault();
         const submitBtn = event.currentTarget.querySelector(".button.primary");
         submitBtn.disabled = true;
         submitBtn.textContent = "Kaydediliyor...";
 
         const data = Object.fromEntries(new FormData(event.currentTarget));
+        await coverPicker.ready();
 
         try {
             const updated = await updateBook(book.id, {
@@ -313,9 +309,11 @@ export function editBookModal(book) {
                 author: data.author,
                 category: data.category,
                 location: data.location,
-                description: data.description
+                description: data.description,
+                cover: coverPicker.getSelected() || ""
             });
 
+            book.cover = updated.cover;
             book.title = updated.title;
             book.author = updated.author;
             book.category = updated.category;
