@@ -23,7 +23,7 @@ Frontend
 Backend
 * Python
 * FastAPI
-* PostgreSQL (Railway üzerinde host ediliyor)
+* PostgreSQL (Neon üzerinde host ediliyor)
 
 📁 Proje Yapısı
 
