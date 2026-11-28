@@ -151,7 +151,9 @@ def update_book(book_id: int, data: BookUpdate, current_user: dict = Depends(get
         raise HTTPException(status_code=404, detail="Kitap bulunamadı.")
 
     # Sadece gönderilen (None olmayan) alanları güncelliyoruz
-    updates = data.dict(exclude_unset=True)
+    updates = data.model_dump(exclude_unset=True)
+    # Veritabanında is_available 0/1 tutuluyor; PostgreSQL true/false'u tam sayı sütununa yazmaz
+    updates = {key: int(value) if isinstance(value, bool) else value for key, value in updates.items()}
     if not updates:
         conn.close()
         raise HTTPException(status_code=400, detail="Güncellenecek alan gönderilmedi.")

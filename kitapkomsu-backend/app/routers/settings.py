@@ -65,7 +65,7 @@ def update_settings(data: SettingsUpdate, current_user: dict = Depends(get_curre
         cursor.execute("INSERT INTO user_settings (user_id) VALUES (%s)", (current_user["id"],))
         conn.commit()
 
-    updates = data.dict(exclude_unset=True)
+    updates = data.model_dump(exclude_unset=True)
     if updates:
         for key, value in list(updates.items()):
             if isinstance(value, bool):

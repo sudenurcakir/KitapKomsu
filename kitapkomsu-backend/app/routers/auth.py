@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Depends
 from jose import jwt
@@ -20,7 +20,7 @@ MIN_PASSWORD_LENGTH = 6
 
 
 def create_token(user_id: int) -> str:
-    expire = datetime.utcnow() + timedelta(days=TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(timezone.utc) + timedelta(days=TOKEN_EXPIRE_DAYS)
     payload = {"sub": str(user_id), "exp": expire}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
@@ -102,7 +102,7 @@ def update_me(data: UserProfileUpdate, current_user: dict = Depends(get_current_
     conn = get_connection()
     cursor = conn.cursor()
 
-    updates = data.dict(exclude_unset=True)
+    updates = data.model_dump(exclude_unset=True)
     if not updates:
         conn.close()
         raise HTTPException(status_code=400, detail="Güncellenecek alan gönderilmedi.")
