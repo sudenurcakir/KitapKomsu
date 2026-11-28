@@ -1,59 +1,187 @@
-📚 KitapKomşu
-KitapKomşu, kullanıcıların kitaplarını paylaşabildiği, yeni kitaplar keşfedebildiği ve diğer kullanıcılarla etkileşim kurabildiği web tabanlı bir kitap paylaşım platformudur.
+# 📚 KitapKomşu
+
+**Kitaplar raflarda değil, komşularda yaşasın.**
+
+KitapKomşu, mahallendeki okurların paylaşmak istediği kitapları bulup ödünç isteyebildiğin, kendi kitaplarını da komşularınla paylaşabildiğin bir web uygulaması. Kitabı bul, sahibine yaz, buluşmayı planla, okuyup geri ver.
 
 🌐 **Canlı site: [kitapkomsu.onrender.com](https://kitapkomsu.onrender.com)**
 
-> Backend ücretsiz planda çalıştığı için bir süre kullanılmadığında uyku moduna geçer; bu durumda ilk açılış 30–60 saniye sürebilir.
+> Backend ücretsiz planda çalıştığı için 15 dakika kullanılmadığında uyku moduna geçer; ilk açılış 30–60 saniye sürebilir, sonrası hızlıdır.
 
-🚀 Proje Özellikleri
+<p align="center">
+  <img src="docs/ekran-goruntuleri/masaustu-kesfet.webp" alt="Bilgisayarda Keşfet sayfası: giriş görseli ve yakındaki kitapların kapaklı kartları" width="100%">
+</p>
 
-* 📚 Kitap ekleme, düzenleme, silme ve paylaşma
-* 🔎 Kitap keşfetme ve arama
-* ❤️ Favorilere kitap ekleme
-* 💬 Kullanıcılar arası gerçek zamanlı mesajlaşma, okunmamış mesaj takibi
-* 🔔 Bildirim sistemi (kullanıcı tercihlerine göre özelleştirilebilir)
-* 👤 Kullanıcı hesabı ve profil yönetimi, hesap silme
-* 🗺️ Harita tabanlı özellikler (konum paylaşımı, yol tarifi)
-* 🏅 Rozet sistemi
-* 🔐 Kullanıcı kaydı, girişi, şifre değiştirme ve oturum yönetimi
-* 📱 Telefon ve bilgisayar uyumlu arayüz
+<p align="center">
+  <img src="docs/ekran-goruntuleri/telefon-kesfet.webp" alt="Telefonda Keşfet sayfası" width="32%">
+  &nbsp;&nbsp;
+  <img src="docs/ekran-goruntuleri/telefon-sohbet.webp" alt="Telefonda sohbet: mesajlar ve paylaşılan konumun küçük haritası" width="32%">
+</p>
 
-🛠️ Kullanılan Teknolojiler
+---
 
-Frontend
-* HTML
-* CSS
-* JavaScript (vanilla, ES6 modülleri)
+## ✨ Özellikler
 
-Backend
-* Python
-* FastAPI
-* PostgreSQL (Neon üzerinde host ediliyor)
+**Kitaplar**
+- Kitap ekleme, düzenleme ve silme
+- Kitap eklerken **kapak seçimi**: kapak adayları Open Library'den (yedek olarak Google Books'tan) otomatik getirilir, doğru olanı seçersin
+- Başlık, yazar ve kategoriye göre arama ve filtreleme
+- Favoriler ve görüntülenme sayısı
 
-Yayın
-* Site ve API: Render
-* Veritabanı: Neon
+**Ödünç alma süreci**
+- Ödünç isteği gönderme; kitap sahibinin isteği kabul ya da reddetmesi
+- Teslim tarihi belirleme, buluşma için sohbetten konum paylaşma
+- Teslim edildi → iade → karşılıklı puanlama adımları
+- Verdiğin ve aldığın ödünçlerin geçmişi
 
-📁 Proje Yapısı
+**Mesajlaşma ve bildirimler**
+- Kitap üzerinden birebir sohbet, okunmamış mesaj sayacı
+- Yeni mesajlar ve bildirimler sayfa yenilenmeden birkaç saniye içinde gelir
+
+**Harita ve gizlilik**
+- Kitapları haritada görme (OpenStreetMap)
+- Başkaları tam adresini değil, yaklaşık **~500 m'lik bölgeni** görür
+- "Konumumu paylaş" ve "Mesafemi göster" ayarlarıyla konumunu tamamen gizleyebilirsin
+
+**Hesap**
+- Kayıt ve giriş, profil düzenleme, şifre değiştirme, hesap silme
+- Bildirim tercihleri, karanlık mod, rozetler
+- Telefon ve bilgisayar uyumlu arayüz
+
+---
+
+## 🛠️ Teknolojiler
+
+| Katman | Kullanılan |
+|---|---|
+| Arayüz | HTML, CSS, JavaScript (framework yok, ES modülleri), Leaflet |
+| API | Python 3.13, FastAPI, Uvicorn |
+| Veritabanı | PostgreSQL ([Neon](https://neon.tech)), psycopg2 + bağlantı havuzu |
+| Kimlik doğrulama | JWT (python-jose), bcrypt ile şifre özeti (passlib) |
+| Harici servisler | OpenStreetMap (harita), Open Library ve Google Books (kitap kapakları) |
+| Yayın | [Render](https://render.com): site (Static Site) + API (Web Service), Neon: veritabanı |
+
+## 🧭 Nasıl çalışıyor?
+
+```
+ Tarayıcı ──► kitapkomsu.onrender.com          (statik site: HTML/CSS/JS)
+    │
+    └──────► kitapkomsu-api.onrender.com/api   (FastAPI)
+                         │
+                         └──► Neon PostgreSQL   (Frankfurt)
+```
+
+- Arayüz derleme gerektirmeyen düz dosyalardan oluşur. Backend adresi tek bir yerde, [`kitapkomsu-frontend/js/config.js`](kitapkomsu-frontend/js/config.js)'te tanımlıdır: site bilgisayarda (`127.0.0.1`) açılınca yerel API'ye, yayında Render'daki API'ye bağlanır.
+- Canlı güncellemeler için arayüz 4 saniyede bir `GET /api/live` ile "değişen bir şey var mı?" diye sorar. Yalnızca değişen kısım (sohbetler ya da bildirimler) yeniden yüklenir. Sekme arka plandayken sorgulama durur.
+- Veritabanı tabloları uygulama açılırken [`schema.sql`](kitapkomsu-backend/app/db/schema.sql)'den otomatik oluşturulur.
+- API belgeleri: [kitapkomsu-api.onrender.com/docs](https://kitapkomsu-api.onrender.com/docs)
+
+---
+
+## 💻 Kendi bilgisayarında çalıştırma
+
+**Gerekenler:** Python 3.13 (3.14 de çalışır), bir PostgreSQL veritabanı (Neon'un ücretsiz planı yeterli), VS Code + Live Server eklentisi.
+
+### 1. Backend
+
+```bash
+cd kitapkomsu-backend
+python -m venv venv
+venv\Scripts\activate          # macOS / Linux: source venv/bin/activate
+pip install -r requirements.txt
+```
+
+`kitapkomsu-backend/.env` dosyası oluştur (bu dosya `.gitignore`'da, depoya girmez):
+
+| Değişken | Açıklama |
+|---|---|
+| `DATABASE_URL` | PostgreSQL bağlantı adresi (Neon'da "pooled" bağlantı) |
+| `JWT_SECRET` | Oturum anahtarlarını imzalayan gizli değer, **en az 32 karakter**. Eksik ya da kısaysa backend bilerek açılmaz. |
+| `FRONTEND_ORIGIN` | API'ye istek atmasına izin verilen site adres(ler)i, virgülle ayrılır. Yerelde: `http://127.0.0.1:5500` |
+
+Rastgele bir `JWT_SECRET` üretmek için:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Sonra API'yi başlat:
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+`http://127.0.0.1:8000/docs` adresinde API belgelerini görebilirsin.
+
+### 2. Arayüz
+
+`kitapkomsu-frontend/index.html` dosyasını VS Code'da **Live Server** ile aç. Adres çubuğunda `http://127.0.0.1:5500` olmalı. `localhost` yazıyorsa `127.0.0.1` ile değiştir; API yalnızca `FRONTEND_ORIGIN`'deki adrese izin verir.
+
+---
+
+## 🚀 Yayına alma (Render + Neon)
+
+**API (Render → New → Web Service)**
+
+| Ayar | Değer |
+|---|---|
+| Root Directory | `kitapkomsu-backend` |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Region | Frankfurt (veritabanıyla aynı bölge) |
+| Ortam değişkenleri | `DATABASE_URL`, `JWT_SECRET` (yereldekinden **farklı** olsun), `FRONTEND_ORIGIN` |
+
+Python sürümü [`kitapkomsu-backend/.python-version`](kitapkomsu-backend/.python-version) dosyasından okunur.
+
+**Site (Render → New → Static Site)**
+
+| Ayar | Değer |
+|---|---|
+| Root Directory | `kitapkomsu-frontend` |
+| Build Command | boş |
+| Publish Directory | `.` |
+
+Site adresi belli olunca API'deki `FRONTEND_ORIGIN`'e ekle, örneğin `https://kitapkomsu.onrender.com,http://127.0.0.1:5500`. API adresi değişirse [`config.js`](kitapkomsu-frontend/js/config.js)'teki `PRODUCTION_API`'yi güncelle.
+
+> **Not:** Site Netlify'da da çalışır (ayarlar [`netlify.toml`](kitapkomsu-frontend/netlify.toml)'da), ancak bazı Türk internet sağlayıcıları `*.netlify.app` adreslerine erişimi engelliyor. Bu yüzden ana adres olarak Render kullanılıyor.
+
+---
+
+## 📁 Proje yapısı
 
 ```
 KitapKomsu/
-│
 ├── kitapkomsu-frontend/
-│   ├── js/
-│   ├── img/
 │   ├── index.html
-│   └── style.css
+│   ├── style.css
+│   ├── img/                  # giriş görseli
+│   └── js/
+│       ├── main.js           # sayfalar, olaylar, uygulamanın başlangıcı
+│       ├── config.js         # backend adresi (yerel / yayın)
+│       ├── api.js            # API çağrıları
+│       ├── session.js        # giriş, kayıt, oturum anahtarı
+│       ├── state.js          # uygulama durumu, sunucudan veri yükleme
+│       ├── bookCard.js       # kitap kartı, kitap detayı, ekle/düzenle
+│       ├── covers.js         # kapak arama ve seçme
+│       ├── chat.js           # sohbet penceresi ve mesajlar sayfası
+│       ├── live.js           # canlı güncelleme (4 sn'de bir kontrol)
+│       ├── mapView.js        # harita sayfası
+│       ├── mapTiles.js       # harita altlığı (OpenStreetMap)
+│       ├── settings.js       # ayarlar sayfası
+│       ├── badges.js         # rozetler
+│       └── login.js, utils.js
 │
 ├── kitapkomsu-backend/
-│   ├── app/
-│   │   ├── db/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routers/
-│   │   └── main.py
-│   └── requirements.txt
+│   ├── requirements.txt
+│   ├── .python-version
+│   └── app/
+│       ├── main.py           # FastAPI uygulaması, CORS
+│       ├── db/
+│       │   ├── database.py   # PostgreSQL bağlantı havuzu
+│       │   └── schema.sql    # tablolar
+│       ├── middleware/auth.py  # JWT doğrulama
+│       ├── models/schemas.py   # istek/yanıt şemaları ve doğrulamalar
+│       └── routers/          # auth, books, conversations, notifications, settings, live
 │
-├── .gitignore
-└── README.md
+└── docs/ekran-goruntuleri/
 ```
