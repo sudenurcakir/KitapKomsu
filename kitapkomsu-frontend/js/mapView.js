@@ -1,6 +1,7 @@
 import { state, categories } from './state.js';
 import { esc, toast, content } from './utils.js';
 import { mapUrl, bookModal } from './bookCard.js';
+import { addBaseTiles } from './mapTiles.js';
 
 export function renderMap() {
     content.innerHTML = `
@@ -397,9 +398,7 @@ export function renderMap() {
     const defaultCenter = mappableBooks.length ? [mappableBooks[0].lat, mappableBooks[0].lon] : [40.9913, 29.0282];
     const map = L.map('leaflet-map-container').setView(defaultCenter, 14);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+    addBaseTiles(map);
 
     const markerRefs = {};
     let mapCategoryFilters = new Set(["Tümü"]);

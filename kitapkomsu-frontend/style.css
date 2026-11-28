@@ -3138,3 +3138,16 @@ footer {
 @media (prefers-reduced-motion: reduce) {
     .cover-option.loading { animation: none; }
 }
+
+/* ---------- Harita altlığı (OpenStreetMap) ---------- */
+/* Canlı OSM renklerini sitenin sıcak, krem tonlarına biraz yaklaştır */
+.leaflet-tile-pane {
+    filter: saturate(.75) sepia(.12) brightness(1.03);
+}
+
+/* Sohbetteki küçük konum haritasında kaynak yazısı yer kaplamasın */
+.chat-location-map .leaflet-control-attribution {
+    font-size: 8px;
+    line-height: 1.2;
+    padding: 0 3px;
+}

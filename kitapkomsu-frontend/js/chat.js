@@ -15,6 +15,7 @@ import {
 } from './api.js';
 import { esc, toast, modalRoot, content } from './utils.js';
 import { bookModal, mapUrl } from './bookCard.js';
+import { addBaseTiles } from './mapTiles.js';
 
 function normalizeMessage(m) {
     let sender;
@@ -474,7 +475,7 @@ export function initLocationBubbles(conv) {
             attributionControl: false
         }).setView([m.lat, m.lon], 15);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(miniMap);
+        addBaseTiles(miniMap);
         L.marker([m.lat, m.lon]).addTo(miniMap);
 
         miniMap.on('click', () => {
@@ -501,7 +502,7 @@ export function openLocationMapModal(lat, lon) {
     lucide.createIcons();
 
     const modalMap = L.map('location-modal-map').setView([lat, lon], 16);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(modalMap);
+    addBaseTiles(modalMap);
     L.marker([lat, lon]).addTo(modalMap);
 
     setTimeout(() => modalMap.invalidateSize(), 100);
