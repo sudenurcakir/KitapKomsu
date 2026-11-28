@@ -1,0 +1,15 @@
+# Netlify ayarları. Netlify'da "Base directory" = kitapkomsu-frontend olduğu için
+# bu dosya oradan okunur ve buradaki yollar o klasöre göredir.
+[build]
+  # Derleme yok: site düz HTML/CSS/JS
+  command = ""
+  # "." = kitapkomsu-frontend klasörünün kendisi
+  publish = "."
+
+# Temel güvenlik başlıkları
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
