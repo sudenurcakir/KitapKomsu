@@ -41,7 +41,7 @@ KitapKomşu, mahallendeki okurların paylaşmak istediği kitapları bulup ödü
 - Yeni mesajlar ve bildirimler sayfa yenilenmeden birkaç saniye içinde gelir
 
 **Harita ve gizlilik**
-- Kitapları haritada görme (OpenStreetMap)
+- Kitapları haritada görme (OpenStreetMap), kitabın yaklaşık konumuna Google, Apple ya da Yandex Haritalar ile yol tarifi
 - Başkaları tam adresini değil, yaklaşık **~500 m'lik bölgeni** görür
 - "Konumumu paylaş" ve "Mesafemi göster" ayarlarıyla konumunu tamamen gizleyebilirsin
 
@@ -206,7 +206,8 @@ KitapKomsu/
 │   ├── style.css
 │   ├── img/                  # giriş görseli
 │   └── js/
-│       ├── main.js           # sayfalar, olaylar, uygulamanın başlangıcı
+│       ├── main.js           # sayfa geçişleri, üst menü, bildirimler, uygulamanın başlangıcı
+│       ├── profile.js        # profil sayfası ve ödünç geçmişi pencereleri
 │       ├── config.js         # backend adresi (yerel / yayın)
 │       ├── api.js            # API çağrıları
 │       ├── session.js        # giriş, kayıt, oturum anahtarı
@@ -219,7 +220,7 @@ KitapKomsu/
 │       ├── mapTiles.js       # harita altlığı (OpenStreetMap)
 │       ├── settings.js       # ayarlar sayfası
 │       ├── badges.js         # rozetler
-│       └── login.js, utils.js
+│       └── login.js, utils.js  # giriş ekranı; ortak yardımcılar ve modüller arası olay kanalı
 │
 ├── kitapkomsu-backend/
 │   ├── requirements.txt

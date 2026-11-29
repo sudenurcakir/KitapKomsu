@@ -16,3 +16,10 @@ export function toast(message) {
     window.setTimeout(() => toastRoot.innerHTML = "", 3400);
 }
 export const content = document.querySelector("#content");
+// Modüller arası basit olay kanalı: bir modül veri değiştiğinde haber verir,
+// ilgili sayfa (ör. profil) kendini yeniler. Böylece modüller birbirini
+// window üzerinden çağırmak zorunda kalmaz.
+export const appEvents = new EventTarget();
+export function emitAppEvent(name) {
+    appEvents.dispatchEvent(new Event(name));
+}

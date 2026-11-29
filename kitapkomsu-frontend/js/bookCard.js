@@ -1,5 +1,5 @@
 import { state, currentUser, categories } from './state.js';
-import { esc, modalRoot, toast } from './utils.js';
+import { esc, modalRoot, toast, emitAppEvent } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
 import { coverImgHtml, safeColor, coverPickerHtml, initCoverPicker } from './covers.js';
 
@@ -47,9 +47,9 @@ export function renderBookModal(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
 
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal" role="dialog" aria-modal="true">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
             
             <span class="eyebrow">${statusText}</span>
             
@@ -116,7 +116,7 @@ export function renderBookModal(book) {
                     </div>
                     
                     <button class="button secondary small ${book.isFavorite ? 'favorited' : ''}" 
-                            onclick="toggleFavorite(this, '${esc(book.title)}')">
+                            id="favorite-toggle-btn">
                         ${book.isFavorite
             ? '<i data-lucide="heart" class="favorited-icon"></i> Favorilerden Çıkar'
             : '<i data-lucide="heart"></i> Favorilere Ekle'
@@ -144,6 +144,8 @@ export function renderBookModal(book) {
     // !!! ÖNEMLİ: Yeni eklenen HTML'deki ikonları aktif et
     lucide.createIcons();
 
+    document.getElementById("favorite-toggle-btn").addEventListener("click", event => toggleFavorite(event.currentTarget, book.id));
+
     document.querySelector("#loan-form").onsubmit = async function (event) {
         event.preventDefault();
 
@@ -163,10 +165,8 @@ export function renderBookModal(book) {
 
             const { loadConversationsFromServer } = await import('./state.js');
             await loadConversationsFromServer();
-            if (typeof window.renderConversations === 'function') {
-                window.renderConversations();
-            }
-            if (state.view === "profile") renderProfile();
+            emitAppEvent("conversations-changed");
+            emitAppEvent("books-changed");
         } catch (err) {
             toast("İstek gönderilemedi: " + err.message);
             submitBtn.disabled = false;
@@ -174,8 +174,9 @@ export function renderBookModal(book) {
         }
     };
 }
-export async function toggleFavorite(btn, bookTitle) {
-    const book = state.books.find(b => b.title === bookTitle);
+// Kitap başlığa göre değil kimliğe göre bulunur (aynı adlı iki kitap olabilir)
+export async function toggleFavorite(btn, bookId) {
+    const book = state.books.find(b => b.id === bookId);
     if (!book) return;
 
     if (btn) btn.disabled = true;
@@ -186,17 +187,15 @@ export async function toggleFavorite(btn, bookTitle) {
         book.favoriteCount = updated.favorite_count;
 
         toast(book.isFavorite
-            ? `${bookTitle} favorilerine eklendi.`
-            : `${bookTitle} favorilerden kaldırıldı.`
+            ? `${book.title} favorilerine eklendi.`
+            : `${book.title} favorilerden kaldırıldı.`
         );
 
         if (document.getElementById("loan-form")) {
             renderBookModal(book);
         }
 
-        if (state.view === "profile") {
-            renderProfile();
-        }
+        emitAppEvent("books-changed");
     } catch (err) {
         toast("Favori güncellenemedi: " + err.message);
     } finally {
@@ -322,10 +321,7 @@ export function editBookModal(book) {
 
             closeModal();
             toast("Kitap güncellendi.");
-            if (state.view === "profile" && typeof window.renderProfile === 'function') {
-                window.renderProfile();
-                if (typeof lucide !== 'undefined') lucide.createIcons();
-            }
+            emitAppEvent("books-changed");
         } catch (err) {
             toast("Kitap güncellenemedi: " + err.message);
             submitBtn.disabled = false;
@@ -346,10 +342,7 @@ export async function deleteBookConfirm(bookId) {
         if (idx !== -1) state.books.splice(idx, 1);
 
         toast("Kitap silindi.");
-        if (state.view === "profile" && typeof window.renderProfile === 'function') {
-            window.renderProfile();
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        }
+        emitAppEvent("books-changed");
     } catch (err) {
         toast("Kitap silinemedi: " + err.message);
     }

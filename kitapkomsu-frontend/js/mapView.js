@@ -598,7 +598,7 @@ export function renderMap() {
          </div>`;
 
         const actionButtonHtml = isAvailable
-            ? `<button class="popup-btn primary" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">Ödünç İste</button>`
+            ? `<button class="popup-btn primary" data-book-id="${book.id}">Ödünç İste</button>`
             : `<button class="popup-btn disabled" disabled>Şu An Ödünçte</button>`;
         const distanceHtml = (userLat !== null && book.showDistance)
             ? `<p class="popup-distance">📍 Senden ~${distanceKm(userLat, userLon, book.lat, book.lon).toFixed(1)} km</p>`
@@ -614,7 +614,7 @@ export function renderMap() {
 
         <div class="popup-rating">${starsHtml}</div>
         <div class="popup-actions">
-          <button class="popup-btn" onclick="bookModal(state.books.find(b => b.id === ${book.id}))">Detay</button>
+          <button class="popup-btn" data-book-id="${book.id}">Detay</button>
           ${actionButtonHtml}
         </div>
         <div class="popup-directions">

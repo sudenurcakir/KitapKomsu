@@ -132,6 +132,7 @@ export async function loadCurrentUserFromServer() {
         currentUser.bio = profile.bio || "";
         currentUser.genres = profile.genres || [];
         currentUser.avatarSeed = profile.avatar_seed || "?";
+        currentUser.createdAt = profile.created_at || null;
         return currentUser;
     } catch (err) {
         console.error("Profil yüklenemedi:", err);

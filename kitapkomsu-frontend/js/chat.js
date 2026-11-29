@@ -13,7 +13,7 @@ import {
     hideConversation as apiHideConversation,
     markConversationReadApi
 } from './api.js';
-import { esc, toast, modalRoot, content } from './utils.js';
+import { esc, toast, modalRoot, content, emitAppEvent } from './utils.js';
 import { bookModal, mapUrl } from './bookCard.js';
 import { addBaseTiles } from './mapTiles.js';
 
@@ -313,7 +313,7 @@ export async function handlePromptAction(conv, action, refreshUI) {
             refreshUI();
             renderConversations();
             await loadHistoryFromServer();
-            if (state.view === "profile" && typeof window.renderProfile === 'function') window.renderProfile();
+            emitAppEvent("history-changed");
         } catch (err) {
             toast("İşlem başarısız: " + err.message);
         }
@@ -350,9 +350,9 @@ export function completeReturn(conv, refreshUI) {
 }
 export function openConversationRatingModal(conv, refreshUI) {
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()" style="max-width:400px;">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal" role="dialog" aria-modal="true" style="max-width:400px;">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
             <span class="eyebrow">Deneyimini Değerlendir</span>
             <h2>${esc(conv.personName)}'ı puanla</h2>
             <div id="conv-star-picker" style="display:flex; gap:8px; margin-top:14px;">
@@ -403,7 +403,7 @@ export function openConversationRatingModal(conv, refreshUI) {
             refreshUI();
             renderConversations();
             await loadHistoryFromServer();
-            if (state.view === "profile" && typeof window.renderProfile === 'function') window.renderProfile();
+            emitAppEvent("history-changed");
             toast("Puanın kaydedildi!");
         } catch (err) {
             toast("Puan kaydedilemedi: " + err.message);
@@ -412,9 +412,9 @@ export function openConversationRatingModal(conv, refreshUI) {
 }
 export function openDeliveryDateModal(conv, refreshUI) {
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()" style="max-width:400px;">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal" role="dialog" aria-modal="true" style="max-width:400px;">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
             <span class="eyebrow">Teslim Planla</span>
             <h2>Teslim Tarihi Belirle</h2>
             <form class="form" id="delivery-date-form">
@@ -427,7 +427,7 @@ export function openDeliveryDateModal(conv, refreshUI) {
                     </label>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="button secondary" onclick="closeModal()">Vazgeç</button>
+                    <button type="button" class="button secondary" data-close>Vazgeç</button>
                     <button type="submit" class="button primary">Kaydet</button>
                 </div>
             </form>
@@ -485,9 +485,9 @@ export function initLocationBubbles(conv) {
 }
 export function openLocationMapModal(lat, lon) {
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()" style="max-width:520px;">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal" role="dialog" aria-modal="true" style="max-width:520px;">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
             <span class="eyebrow">Paylaşılan Konum</span>
             <h2>Harita</h2>
             <div id="location-modal-map" style="width:100%; height:360px; border-radius:14px; overflow:hidden; margin-top:14px; border:1px solid var(--line);"></div>
@@ -543,9 +543,9 @@ export async function openChatModal(conversationId, preloadedMessages = null) {
     const statusInfo = conversationStatusLabels[conv.status] || conversationStatusLabels.pending;
 
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal chat-modal" role="dialog" aria-modal="true" data-conversation-id="${conv.id}" onclick="event.stopPropagation()">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal chat-modal" role="dialog" aria-modal="true" data-conversation-id="${conv.id}">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
 
             <div class="chat-header">
                 <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(conv.initials)}&background=245c4d&color=fff" class="chat-header-avatar">
@@ -811,7 +811,7 @@ export async function renderMessagesHub() {
         <span class="eyebrow">Sohbet Merkezi</span>
         <h1 style="margin:6px 0 0; font-size:2rem; font-family:Georgia, serif;">Mesajlar</h1>
     </div>
-    <button type="button" class="button secondary small" onclick="state.view='discover'; render(); window.scrollTo({top:0,behavior:'smooth'});">
+    <button type="button" class="button secondary small" data-view="discover">
         <i data-lucide="arrow-left"></i>Geri
     </button>
 </div>

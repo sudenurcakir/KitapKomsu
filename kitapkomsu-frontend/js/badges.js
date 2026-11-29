@@ -226,9 +226,9 @@ export function openBadgesModal(highlightId) {
     badgeCatalog.forEach(b => { (grouped[b.category] = grouped[b.category] || []).push(b); });
 
     modalRoot.innerHTML = `
-    <div class="backdrop" onclick="closeModal()">
-        <section class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
-            <button class="close" onclick="closeModal()" aria-label="Kapat"><i data-lucide="x"></i></button>
+    <div class="backdrop" data-backdrop-close>
+        <section class="modal" role="dialog" aria-modal="true">
+            <button class="close" data-close aria-label="Kapat"><i data-lucide="x"></i></button>
             <span class="eyebrow">Rozet Galerisi</span>
             <h2>Rozetlerim</h2>
 

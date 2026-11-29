@@ -95,6 +95,7 @@ def row_to_profile(row) -> dict:
         "bio": row["bio"],
         "avatar_seed": row["avatar_seed"],
         "genres": genres,
+        "created_at": row.get("created_at"),
     }
 
 

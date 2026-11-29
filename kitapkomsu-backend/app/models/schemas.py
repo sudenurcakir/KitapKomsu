@@ -111,6 +111,7 @@ class UserProfileOut(BaseModel):
     bio: str | None
     avatar_seed: str | None
     genres: list[str] = []
+    created_at: int | None = None  # kayıt zamanı (ms)
 
 
 class UserProfileUpdate(BaseModel):
