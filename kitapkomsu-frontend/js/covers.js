@@ -7,7 +7,7 @@
 import { esc } from './utils.js';
 
 const MAX_CANDIDATES = 8;
-const FETCH_TIMEOUT_MS = 7000;
+const FETCH_TIMEOUT_MS = 12000; // Open Library zaman zaman 5-7 sn'de yanıt veriyor
 const MIN_COVER_WIDTH = 40; // Open Library bazen 1x1 boş resim döner; bunları ele
 
 async function fetchJson(url) {
@@ -26,11 +26,14 @@ async function fetchJson(url) {
 
 async function searchOpenLibrary(title, author) {
     const base = "https://openlibrary.org/search.json?limit=15&fields=cover_i,language";
-    let data = await fetchJson(`${base}&title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`);
-    // Yazar adı farklı yazılmışsa (ör. "P. Coelho") sadece başlıkla tekrar dene
-    if (!data?.docs?.some(d => d.cover_i)) {
-        data = await fetchJson(`${base}&title=${encodeURIComponent(title)}`);
-    }
+    // Yazarlı ve yalnızca başlıklı aramalar aynı anda yapılır (sırayla yapmak, Open Library
+    // yavaşken toplam süreyi ikiye katlıyordu). Yazar adı farklı yazılmışsa (ör. "P. Coelho")
+    // yazarlı arama boş döner; o zaman başlıklı aramanın sonuçları kullanılır.
+    const [withAuthor, titleOnly] = await Promise.all([
+        author ? fetchJson(`${base}&title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}`) : null,
+        fetchJson(`${base}&title=${encodeURIComponent(title)}`),
+    ]);
+    const data = withAuthor?.docs?.some(d => d.cover_i) ? withAuthor : titleOnly;
     const docs = (data?.docs || []).filter(d => d.cover_i);
     // Türkçe baskılar öne
     docs.sort((a, b) => (b.language?.includes("tur") ? 1 : 0) - (a.language?.includes("tur") ? 1 : 0));
