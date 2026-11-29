@@ -10,11 +10,12 @@ const MAX_CANDIDATES = 8;
 const FETCH_TIMEOUT_MS = 12000; // Open Library zaman zaman 5-7 sn'de yanıt veriyor
 const MIN_COVER_WIDTH = 40; // Open Library bazen 1x1 boş resim döner; bunları ele
 
-async function fetchJson(url) {
+async function fetchJson(url, onStatus) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
     try {
         const res = await fetch(url, { signal: ctrl.signal });
+        onStatus?.(res.status);
         if (!res.ok) return null;
         return await res.json();
     } catch {
@@ -40,9 +41,22 @@ async function searchOpenLibrary(title, author) {
     return docs.map(d => `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`);
 }
 
+// Google'ın anahtarsız ortak kotası dolunca (429) bir süre hiç sorma: gereksiz istek
+// ve konsol hatası olmasın. Bilgi tarayıcıda saklanır, sayfa yenilense de geçerli kalır.
+const GOOGLE_PAUSE_KEY = "kitap-komsu-google-books-paused-until";
+const GOOGLE_PAUSE_MS = 6 * 60 * 60 * 1000;
+
+function googleIsPaused() {
+    return Number(localStorage.getItem(GOOGLE_PAUSE_KEY) || 0) > Date.now();
+}
+
 async function searchGoogleBooks(title, author) {
+    if (googleIsPaused()) return [];
     const q = `intitle:${title}` + (author ? `+inauthor:${author}` : "");
-    const data = await fetchJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=6&printType=books`);
+    const data = await fetchJson(
+        `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=6&printType=books`,
+        status => { if (status === 429) localStorage.setItem(GOOGLE_PAUSE_KEY, String(Date.now() + GOOGLE_PAUSE_MS)); },
+    );
     return (data?.items || [])
         .map(item => item.volumeInfo?.imageLinks?.thumbnail)
         .filter(Boolean)
