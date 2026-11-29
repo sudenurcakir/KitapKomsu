@@ -47,6 +47,7 @@ KitapKomşu, mahallendeki okurların paylaşmak istediği kitapları bulup ödü
 
 **Hesap**
 - Kayıt ve giriş, profil düzenleme, şifre değiştirme, hesap silme
+- Hatalı şifre denemelerine sınır (şifre tahminine karşı koruma)
 - Bildirim tercihleri, karanlık mod, rozetler
 - Telefon ve bilgisayar uyumlu arayüz
 
@@ -77,6 +78,39 @@ KitapKomşu, mahallendeki okurların paylaşmak istediği kitapları bulup ödü
 - Canlı güncellemeler için arayüz 4 saniyede bir `GET /api/live` ile "değişen bir şey var mı?" diye sorar. Yalnızca değişen kısım (sohbetler ya da bildirimler) yeniden yüklenir. Sekme arka plandayken sorgulama durur.
 - Veritabanı tabloları uygulama açılırken [`schema.sql`](kitapkomsu-backend/app/db/schema.sql)'den otomatik oluşturulur.
 - API belgeleri: [kitapkomsu-api.onrender.com/docs](https://kitapkomsu-api.onrender.com/docs)
+
+---
+
+## 🧠 Teknik kararlar
+
+Projeyi geliştirirken verdiğim başlıca kararlar, nedenleri ve bedelleri:
+
+**Canlı güncelleme için WebSocket yerine kısa aralıklı sorgulama (polling).**
+Backend Render'ın ücretsiz planında tek bir süreçte çalışıyor ve boşta kalınca uyuyor; sürekli açık WebSocket bağlantıları bu ortamda kırılgan olurdu. Bunun yerine arayüz 4 saniyede bir `GET /api/live` ile tek bir hafif sorgunun sonucunu (sohbet sayısı, son mesaj kimliği, okunmamış sayısı, bildirim sayısı gibi değerlerden oluşan bir "imza") alır. İmza değişmediyse hiçbir şey yüklenmez; değiştiyse sadece ilgili liste yeniden çekilir. Sekme arka plandayken sorgulama durur. Bedeli: mesajlar anında değil birkaç saniye içinde gelir ve boşta da küçük istekler gider. Kullanıcı sayısı artarsa Server-Sent Events ya da WebSocket'e geçmek doğal bir sonraki adım.
+
+**Konum gizliliği sunucuda uygulanıyor.**
+Konumu sadece arayüzde gizlemek yetmez; API'yi doğrudan çağıran biri tam koordinatları görebilirdi. Bu yüzden API, kitabın sahibi dışındaki herkese koordinatları ~500 m'lik bir ızgaraya (0,005°) yuvarlayarak gönderir. "Konumumu paylaş" kapalıysa konum hiç gönderilmez. Aynı bölgedeki kitaplar haritada üst üste binmesin diye her kitaba kimliğine göre sabit, küçük bir kaydırma uygulanır (rastgele olsaydı iğneler her yenilemede yer değiştirirdi).
+
+**Veritabanı bağlantı havuzu.**
+Neon'a her istekte yeni bağlantı açmak (TCP + TLS el sıkışması) istek başına yaklaşık 1 saniye ekliyordu. `psycopg2`'nin `ThreadedConnectionPool`'u ile bağlantılar tekrar kullanılıyor. Neon kullanılmayan veritabanını uyuttuğunda açık bağlantılar kopabildiği için 30 saniyeden uzun boşta kalan bağlantı kullanılmadan önce yoklanıyor, kopmuşsa yenisi açılıyor. Havuz dolarsa geçici bir bağlantı açılıyor; bağlantı havuza dönerken yarım kalmış işlem geri alınıyor.
+
+**Güvenlik.**
+- Şifreler bcrypt ile özetleniyor; oturumlar JWT ile. `JWT_SECRET` eksik ya da 32 karakterden kısaysa backend bilerek açılmıyor.
+- Kapak adresi ve kitap rengi sayfaya yazıldığı için XSS'e açıktı: sunucu artık sadece `https://` kapak adreslerini ve `#hex` renkleri kabul ediyor, arayüz de bu değerleri kaçışlayarak (escape) yazıyor.
+- Kitabı sadece sahibi düzenleyip silebiliyor; görüntülenme ve favori sayaçlarını istemci değil sunucu, tek bir atomik `UPDATE` ile artırıyor (aynı anda gelen görüntülenmeler kaybolmuyor).
+- Hatalı giriş denemeleri e-posta başına (15 dakikada 5) ve IP başına (15 dakikada 20) sınırlı.
+
+**Kitap kapakları için önce Open Library.**
+Kapaklar başta sadece Google Books'tan alınıyordu, ancak anahtarsız kullanımda tüm kullanıcılar ortak bir günlük kotayı paylaşıyor ve kota sık sık doluyordu (429). Open Library anahtar istemiyor ve Türkçe baskıları da var; ana kaynak o oldu, Google yedekte kaldı. İlk arama sonucu sık sık yanlış baskı çıktığı için kapak otomatik seçilmiyor, kullanıcı adaylar arasından seçiyor.
+
+**Framework'süz arayüz.**
+Arayüz derleme adımı olmayan düz HTML/CSS/JavaScript (ES modülleri). Böylece her yerde statik dosya olarak yayınlanabiliyor ve kurulum gerektirmiyor. Bedeli: bileşen yapısı ve durum yönetimi elle kuruldu; proje büyüdükçe bir framework'e (ör. React, Svelte) geçmek düşünülebilir.
+
+**Site için Netlify yerine Render.**
+Site önce Netlify'da yayınlandı, ancak bazı Türk internet sağlayıcıları `*.netlify.app` adreslerine erişimi engelliyor. Hedef kitle Türkiye'de olduğu için site de Render'a (`*.onrender.com`) taşındı.
+
+**Testler gerçek veritabanına dokunamaz.**
+Testler yalnızca ayrı bir `TEST_DATABASE_URL` verildiğinde çalışır; CI'da her seferinde boş bir PostgreSQL açılır. Testler mevcut verilere dayanmaz, sadece kendi oluşturdukları kayıtlara bakar ve sonunda bunları siler.
 
 ---
 
@@ -121,7 +155,7 @@ uvicorn app.main:app --reload --port 8000
 
 ### 3. Testler
 
-Backend için 44 otomatik test var ([`kitapkomsu-backend/tests/`](kitapkomsu-backend/tests)). Kayıt ve giriş, kitap işlemleri ve yetki kontrolleri, XSS'e karşı doğrulama, konum gizliliği, ödünç alma akışının tüm adımları, mesajlaşma, bildirimler, canlı güncelleme ve CORS'u kapsıyor.
+Backend için 50 otomatik test var ([`kitapkomsu-backend/tests/`](kitapkomsu-backend/tests)). Kayıt ve giriş, hatalı giriş denemesi sınırı, kitap işlemleri ve yetki kontrolleri, XSS'e karşı doğrulama, konum gizliliği, ödünç alma akışının tüm adımları, mesajlaşma, bildirimler, canlı güncelleme ve CORS'u kapsıyor.
 
 Testler gerçek veritabanına yanlışlıkla dokunmasın diye **yalnızca ayrı bir test veritabanı verildiğinde** çalışır:
 
@@ -198,7 +232,9 @@ KitapKomsu/
 │       ├── db/
 │       │   ├── database.py   # PostgreSQL bağlantı havuzu
 │       │   └── schema.sql    # tablolar
-│       ├── middleware/auth.py  # JWT doğrulama
+│       ├── middleware/
+│       │   ├── auth.py         # JWT doğrulama
+│       │   └── rate_limit.py   # hatalı giriş denemesi sınırı
 │       ├── models/schemas.py   # istek/yanıt şemaları ve doğrulamalar
 │       └── routers/          # auth, books, conversations, notifications, settings, live
 │
