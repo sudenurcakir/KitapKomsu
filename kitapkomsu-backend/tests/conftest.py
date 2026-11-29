@@ -41,6 +41,15 @@ def client():
         yield c
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    """Hatalı giriş sayaçları testler arasında taşınmasın (hepsi aynı 'testclient' adresinden gelir)."""
+    from app.middleware import rate_limit
+    for limiter in (rate_limit.per_email, rate_limit.per_ip, rate_limit.per_user):
+        limiter.clear()
+    yield
+
+
 class User:
     """Testte kullanılan bir kullanıcı: adı, e-postası ve oturum başlığı."""
 

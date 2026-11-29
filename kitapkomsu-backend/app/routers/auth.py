@@ -1,11 +1,13 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from jose import jwt
 from passlib.context import CryptContext
 
 from app.db.database import get_connection
+from app.middleware import rate_limit
+from app.middleware.rate_limit import client_ip, ensure_not_blocked
 from app.models.schemas import RegisterRequest, LoginRequest, AuthResponse, UserProfileOut, UserProfileUpdate, PasswordChangeRequest
 from app.middleware.auth import get_current_user, JWT_SECRET, JWT_ALGORITHM
 
@@ -60,7 +62,11 @@ def register(data: RegisterRequest):
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(data: LoginRequest):
+def login(data: LoginRequest, request: Request):
+    email_key = data.email.strip().lower()
+    ip_key = client_ip(request)
+    ensure_not_blocked((rate_limit.per_email, email_key), (rate_limit.per_ip, ip_key))
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -70,8 +76,11 @@ def login(data: LoginRequest):
     conn.close()
 
     if not user or not pwd_context.verify(data.password, user["password_hash"]):
+        rate_limit.per_email.record_failure(email_key)
+        rate_limit.per_ip.record_failure(ip_key)
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
 
+    rate_limit.per_email.reset(email_key)
     token = create_token(user["id"])
     return AuthResponse(success=True, token=token)
 
@@ -167,6 +176,10 @@ def change_password(data: PasswordChangeRequest, current_user: dict = Depends(ge
     if len(data.new_password) < MIN_PASSWORD_LENGTH:
         raise HTTPException(status_code=400, detail=f"Yeni şifre en az {MIN_PASSWORD_LENGTH} karakter olmalı.")
 
+    # Çalınmış bir oturumla mevcut şifre tahmin edilmesin
+    user_key = str(current_user["id"])
+    ensure_not_blocked((rate_limit.per_user, user_key))
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -176,7 +189,10 @@ def change_password(data: PasswordChangeRequest, current_user: dict = Depends(ge
 
     if not user or not pwd_context.verify(data.current_password, user["password_hash"]):
         conn.close()
+        rate_limit.per_user.record_failure(user_key)
         raise HTTPException(status_code=400, detail="Mevcut şifre hatalı.")
+
+    rate_limit.per_user.reset(user_key)
 
     cursor.execute(
         "UPDATE users SET password_hash = %s WHERE id = %s",
