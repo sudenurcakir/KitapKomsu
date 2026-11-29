@@ -2,6 +2,7 @@ import { state, currentUser, categories } from './state.js';
 import { esc, modalRoot, closeModal, toast, emitAppEvent } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
 import { coverImgHtml, safeColor, coverPickerHtml, initCoverPicker } from './covers.js';
+import { locationPickerHtml, initLocationPicker } from './locationPicker.js';
 
 export function bookCard(book) {
     const statusText = book.isAvailable ? "Ödünç Açık" : "Ödünçte";
@@ -203,10 +204,11 @@ export async function toggleFavorite(btn, bookId) {
     }
 }
 export function addModal() {
-    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kütüphanene ekle</span><h2>Bir kitabını paylaş</h2><p>Paylaştığın kitap mahallendeki okurlara görünür. Tam adresin değil, yalnızca yaklaşık konumun gösterilir.</p><form class="form two" id="add-form"><label>Kitabın adı<input required name="title" placeholder="Örn. Simyacı" /></label><label>Yazar<input required name="author" placeholder="Örn. Paulo Coelho" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" placeholder="Örn. Beşiktaş, İstanbul" /></label><label class="wide">Kısa açıklama<textarea name="description" placeholder="Kitap hakkında birkaç cümle..."></textarea></label><button class="button primary wide">Kitabı paylaş</button></form></section></div>`;
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kütüphanene ekle</span><h2>Bir kitabını paylaş</h2><p>Paylaştığın kitap mahallendeki okurlara görünür. Tam adresin değil, yalnızca yaklaşık konumun gösterilir.</p><form class="form two" id="add-form"><label>Kitabın adı<input required name="title" placeholder="Örn. Simyacı" /></label><label>Yazar<input required name="author" placeholder="Örn. Paulo Coelho" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" placeholder="Örn. Beşiktaş, İstanbul" /></label>${locationPickerHtml()}<label class="wide">Kısa açıklama<textarea name="description" placeholder="Kitap hakkında birkaç cümle..."></textarea></label><button class="button primary wide">Kitabı paylaş</button></form></section></div>`;
     document.querySelector("[data-close]").addEventListener("click", closeModal);
     const addForm = document.querySelector("#add-form");
     const coverPicker = initCoverPicker(addForm);
+    const locationPicker = initLocationPicker(addForm);
     addForm.addEventListener("submit", async event => {
         event.preventDefault();
         const submitBtn = event.currentTarget.querySelector(".button.primary");
@@ -221,20 +223,10 @@ export function addModal() {
         await coverPicker.ready();
         const cover = coverPicker.getSelected();
 
-        let lat = 41.0082;
-        let lon = 28.9784;
-
-        if (navigator.geolocation) {
-            try {
-                const position = await new Promise((resolve, reject) => {
-                    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
-                });
-                lat = position.coords.latitude;
-                lon = position.coords.longitude;
-            } catch (err) {
-                // Konum alınamadı, sabit değerle devam ediyoruz
-            }
-        }
+        // Konum seçilmediyse kitap haritada görünmez (eskiden sessizce İstanbul'un ortasına konuyordu)
+        const picked = locationPicker.get();
+        const lat = picked ? picked.lat : null;
+        const lon = picked ? picked.lon : null;
 
         try {
             const newBook = await createBook({
@@ -286,12 +278,14 @@ export function addModal() {
 }
 export function mapUrl(book) { return `https://www.openstreetmap.org/?mlat=${book.lat}&mlon=${book.lon}#map=16/${book.lat}/${book.lon}`; }
 export function editBookModal(book) {
-    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kitabını düzenle</span><h2>${esc(book.title)}</h2><form class="form two" id="edit-book-form"><label>Kitabın adı<input required name="title" value="${esc(book.title)}" /></label><label>Yazar<input required name="author" value="${esc(book.author)}" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option ${category === book.category ? 'selected' : ''}>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" value="${esc(book.location)}" /></label><label class="wide">Kısa açıklama<textarea name="description">${esc(book.description || "")}</textarea></label><div class="modal-actions wide"><button type="button" class="button secondary" data-close>Vazgeç</button><button class="button primary">Kaydet</button></div></form></section></div>`;
+    modalRoot.innerHTML = `<div class="backdrop"><section class="modal" role="dialog" aria-modal="true"><button class="close" data-close aria-label="Kapat">×</button><span class="eyebrow">Kitabını düzenle</span><h2>${esc(book.title)}</h2><form class="form two" id="edit-book-form"><label>Kitabın adı<input required name="title" value="${esc(book.title)}" /></label><label>Yazar<input required name="author" value="${esc(book.author)}" /></label>${coverPickerHtml()}<label>Kategori<select name="category">${categories.slice(1).map(category => `<option ${category === book.category ? 'selected' : ''}>${category}</option>`).join("")}</select></label><label>Yaklaşık konum<input required name="location" value="${esc(book.location)}" /></label>${locationPickerHtml()}<label class="wide">Kısa açıklama<textarea name="description">${esc(book.description || "")}</textarea></label><div class="modal-actions wide"><button type="button" class="button secondary" data-close>Vazgeç</button><button class="button primary">Kaydet</button></div></form></section></div>`;
 
     document.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closeModal));
 
     const editForm = document.querySelector("#edit-book-form");
     const coverPicker = initCoverPicker(editForm, { initialCover: book.cover });
+    // Sahip kendi kitabının tam konumunu görür; harita o noktadan açılır
+    const locationPicker = initLocationPicker(editForm, { lat: book.lat ?? null, lon: book.lon ?? null });
 
     editForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -309,7 +303,9 @@ export function editBookModal(book) {
                 category: data.category,
                 location: data.location,
                 description: data.description,
-                cover: coverPicker.getSelected() || ""
+                cover: coverPicker.getSelected() || "",
+                lat: locationPicker.get()?.lat ?? null,
+                lon: locationPicker.get()?.lon ?? null
             });
 
             book.cover = updated.cover;
@@ -318,6 +314,9 @@ export function editBookModal(book) {
             book.category = updated.category;
             book.location = updated.location;
             book.description = updated.description;
+            book.lat = updated.lat;
+            book.lon = updated.lon;
+            book.hasLocation = updated.lat !== null && updated.lon !== null;
 
             closeModal();
             toast("Kitap güncellendi.");

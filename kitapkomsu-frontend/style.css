@@ -3531,3 +3531,44 @@ body {
 #profile-hero {
     scroll-margin-top: 90px;
 }
+
+/* ---------- Kitap formundaki konum seçici ---------- */
+.location-picker {
+    display: grid;
+    gap: 8px;
+}
+
+.location-picker-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    font-weight: 700;
+    font-size: .9rem;
+}
+
+.location-picker-status {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: .82rem;
+}
+
+.location-picker-map {
+    height: 220px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: crosshair;
+}
+
+.location-picker-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 560px) {
+    .location-picker-map {
+        height: 180px;
+    }
+}
