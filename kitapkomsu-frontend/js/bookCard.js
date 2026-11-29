@@ -1,5 +1,5 @@
 import { state, currentUser, categories } from './state.js';
-import { esc, modalRoot, toast, emitAppEvent } from './utils.js';
+import { esc, modalRoot, closeModal, toast, emitAppEvent } from './utils.js';
 import { createBook, updateBook, createConversation, toggleBookFavorite, deleteBookApi, registerBookView } from './api.js';
 import { coverImgHtml, safeColor, coverPickerHtml, initCoverPicker } from './covers.js';
 
@@ -275,7 +275,7 @@ export function addModal() {
 
             closeModal();
             state.view = "discover";
-            render();
+            emitAppEvent("render-requested");
             toast(cover ? "Kitabın kapağıyla birlikte eklendi." : "Kitabın eklendi.");
         } catch (err) {
             toast("Kitap eklenemedi: " + err.message);

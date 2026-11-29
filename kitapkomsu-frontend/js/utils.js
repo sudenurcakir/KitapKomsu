@@ -10,6 +10,9 @@ export function parseTurkishDate(str) {
     return new Date(new Date().getFullYear(), month, day);
 }
 export const modalRoot = document.querySelector("#modal-root");
+export function closeModal() {
+    modalRoot.innerHTML = "";
+}
 export function toast(message) {
     const toastRoot = document.querySelector("#toast-root");
     toastRoot.innerHTML = `<div class="toast" role="status">${esc(message)}</div>`;

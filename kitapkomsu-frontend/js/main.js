@@ -12,7 +12,7 @@ import {
     loadHistoryFromServer
 } from './state.js';
 
-import { esc, modalRoot, toast, content, appEvents } from './utils.js';
+import { esc, modalRoot, closeModal, toast, content, appEvents } from './utils.js';
 import { renderProfile } from './profile.js';
 import { bookCard, bookModal, addModal } from './bookCard.js';
 
@@ -132,10 +132,6 @@ function render() {
     }
 }
 
-function closeModal() {
-    modalRoot.innerHTML = "";
-}
-
 // Tüm pencereler için tek kapatma dinleyicisi:
 //  - [data-close]: kapat (×) ve "Vazgeç" düğmeleri
 //  - [data-backdrop-close]: pencerenin dışına (karartılmış arka plana) tıklanınca kapanır.
@@ -149,6 +145,8 @@ modalRoot.addEventListener("click", event => {
 
 // Diğer modüller sohbetleri değiştirince yan paneldeki listeyi yenile
 appEvents.addEventListener("conversations-changed", () => renderConversations());
+// Diğer modüller sayfanın yeniden çizilmesini isteyebilir (ör. kitap eklendikten sonra Keşfet)
+appEvents.addEventListener("render-requested", () => render());
 
 document.addEventListener("click", event => {
     // Navigasyon (Sayfa geçişleri)

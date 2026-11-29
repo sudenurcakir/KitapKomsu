@@ -5,12 +5,10 @@
 // yönetilir; böylece her zaman güncel veri kullanılır (eski window kopyaları yerine).
 import { state, currentUser, loanHistory, borrowedBooks, saveUser, loadHistoryFromServer } from './state.js';
 import { openBadgesModal, computeBadgeContext, badgeIsEarned, badgeCatalog, getBadgeTierInfo, genreIcons } from './badges.js';
-import { esc, modalRoot, toast, content, appEvents } from './utils.js';
+import { esc, modalRoot, closeModal, toast, content, appEvents } from './utils.js';
 import { bookModal, editBookModal, deleteBookConfirm, toggleFavorite } from './bookCard.js';
 import { coverImgHtml, safeColor } from './covers.js';
 import { rateConversation as apiRateConversation } from './api.js';
-
-const closeModal = () => { modalRoot.innerHTML = ""; };
 
 function memberSinceHtml() {
     if (!currentUser.createdAt) return "";

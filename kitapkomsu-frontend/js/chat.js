@@ -13,7 +13,7 @@ import {
     hideConversation as apiHideConversation,
     markConversationReadApi
 } from './api.js';
-import { esc, toast, modalRoot, content, emitAppEvent } from './utils.js';
+import { esc, toast, modalRoot, closeModal, content, emitAppEvent } from './utils.js';
 import { bookModal, mapUrl } from './bookCard.js';
 import { addBaseTiles } from './mapTiles.js';
 
